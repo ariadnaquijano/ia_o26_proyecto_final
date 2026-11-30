@@ -6,4 +6,4 @@ Lo que ya queda en GitHub (commits, PRs, issues) no hace falta copiarlo aquí.
 No subas caras ni datos personales: el repo es público.
 
 | fecha | login | qué hice | evidencia |
-|---|---|---|---|
+| 2026-11-30 | ariadnaquijano | Validé el adaptador de DFHack en Windows con Python 3.10.0 mediante pruebas unitarias. Documenté los resultados antes y después de una corrección de validación, obteniendo 8/8 pruebas exitosas. | evidencia/2026-11-30-pruebas-unitarias.txt |

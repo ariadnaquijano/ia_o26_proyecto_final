@@ -38,11 +38,17 @@ def parse_output(stdout, stderr="", returncode=0):
     required = {"world": bool, "map": bool, "fort": bool, "paused": bool,
                 "citizens": int, "year": int, "year_tick": int,
                 "frame": int, "orders": int}
+
     if any(type(result.get(k)) is not t for k, t in required.items()):
         raise ValueError("snapshot schema mismatch")
-    if result["citizens"] < 0 or result["frame"] < 0:
+
+    if (result["citizens"] < 0
+            or result["frame"] < 0
+            or result["orders"] < 0):
         raise ValueError("negative snapshot count")
+
     return result
+    
 
 
 def read_snapshot(root, timeout=15):
