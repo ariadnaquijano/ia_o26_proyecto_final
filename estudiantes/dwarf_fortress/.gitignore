@@ -1,10 +1,59 @@
-# Lo pesado se queda en tu computadora. El README dice cómo conseguirlo.
+
+# Datos y modelos (requisitos del profesor)
 datos/
 modelos/
 
-# Secretos: nunca se suben. Sube un .env.example sin valores.
+# Credenciales y configuraciones locales
 .env
 .env.*
 !.env.example
+.envrc
+config.local.*
+.streamlit/secrets.toml
+.pypirc
 
-# Agrega aquí lo tuyo (resultados, cachés, etc.)
+# Entornos virtuales de Python
+.venv/
+venv/
+env/
+ENV/
+
+# Archivos generados por Python
+__pycache__/
+*.py[codz]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+
+# Pruebas y cachés
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.cache/
+.ipynb_checkpoints/
+
+# Dwarf Fortress y DFHack
+game/
+hack/
+save/
+saves/
+dfhack-config/
+*.exe
+*.dll
+dwarfort
+
+# Registros y experimentos locales
+runs/
+*.log
+
+# Archivos temporales
+tempCodeRunnerFile.py
+.DS_Store
+Thumbs.db
