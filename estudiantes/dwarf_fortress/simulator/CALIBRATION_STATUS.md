@@ -25,4 +25,3 @@ The probe observes flags and containment, not actual path access, direct eating/
 ## Next human gate
 
 When ready for a controlled trial, identify the **disposable** loaded fortress save and authorize a specific manually supervised time advance with a maximum tick/time limit and pause/abort operator. Then capture named before/after snapshots using `CALIBRATION_GUIDE.md`. The smallest next trial is one short idle interval with independent logging of food/drink events and all stock flows.
-
