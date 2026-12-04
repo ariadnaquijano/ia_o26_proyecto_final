@@ -6,4 +6,4 @@ Lo que ya queda en GitHub (commits, PRs, issues) no hace falta copiarlo aquí.
 No subas caras ni datos personales: el repo es público.
 
 | fecha | login | qué hice | evidencia |
-|---|---|---|---|
+|3 de diciembre|Benbenuto|Ver un video explicando Dwarf fortress y probarlo en mi compu corriendo la version de windows con Whisky|https://www.youtube.com/watch?v=eTeQJOC1H38|
