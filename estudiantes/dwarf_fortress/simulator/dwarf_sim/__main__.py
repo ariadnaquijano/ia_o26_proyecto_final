@@ -9,7 +9,8 @@ from .compat import run_compat
 from .calibration import write_summary
 from .constants import VERSION
 from .source_audit import write_audit
-from .real_probe import save_probe
+from .real_probe import save_probe, capture_named
+from .measurement import compare_files
 
 
 def parser_config(p):
@@ -74,6 +75,14 @@ def main(argv=None):
     rp=sub.add_parser("real-probe",help="Optional READ-ONLY probe of an installed, currently running DFHack game")
     rp.add_argument("--df-root",required=True)
     rp.add_argument("--out",default="results/real_probe.json")
+    cap=sub.add_parser("capture",help="Capture a timestamped, named read-only fortress snapshot")
+    cap.add_argument("--df-root",required=True)
+    cap.add_argument("--name",required=True)
+    cap.add_argument("--out-dir",default="results/measurements")
+    cmp=sub.add_parser("compare-snapshots",help="Reconcile two read-only snapshots")
+    cmp.add_argument("--before",required=True)
+    cmp.add_argument("--after",required=True)
+    cmp.add_argument("--out",required=True)
     a=p.parse_args(argv)
     try:
         if a.cmd=="source-audit":
@@ -83,6 +92,16 @@ def main(argv=None):
         if a.cmd=="real-probe":
             data=save_probe(a.df_root,a.out)
             print(json.dumps({"saved":a.out,"world":data["world"],"fort":data["fort"],"citizens":data.get("citizens")},indent=2))
+            return 0
+        if a.cmd=="capture":
+            path,data=capture_named(a.df_root,a.name,a.out_dir)
+            print(json.dumps({"saved":str(path),"world":data["world"],"fort":data["fort"],
+                              "paused":data["paused"],"items":len(data.get("items",[]))}))
+            return 0
+        if a.cmd=="compare-snapshots":
+            data=compare_files(a.before,a.after,a.out)
+            print(json.dumps({"saved":a.out,"elapsed_ticks":data["elapsed_ticks"],
+                              "consumption":data["consumption"]["status"]}))
             return 0
         if a.cmd=="dfhack-run":return run_compat(a.remaining,state_path=a.state)
         if a.cmd=="calibrate":
@@ -104,7 +123,8 @@ def main(argv=None):
             return 0
         if a.cmd=="benchmark":
             print(json.dumps(benchmark(c,a.policies,a.seeds,a.out,kwargs),indent=2));return 0
-    except (ValueError,FileNotFoundError,TypeError,ImportError,AttributeError) as ex:
+    except (ValueError,FileNotFoundError,FileExistsError,TimeoutError,RuntimeError,
+            TypeError,ImportError,AttributeError) as ex:
         p.exit(2,f"error: {ex}\n")
     return 0
 

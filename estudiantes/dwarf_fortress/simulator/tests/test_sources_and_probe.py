@@ -45,7 +45,7 @@ class SourceAuditTests(unittest.TestCase):
 class ProbeTests(unittest.TestCase):
     def test_multiline_output_noise_and_shape(self):
         sample={'world':True,'map':True,'fort':True,'paused':True,'year':5,
-                'year_tick':1280,'citizens':7,'inventory':{'DRINK':{'stacks':2,'total_units':10,'unreserved_flag_units':10}}}
+                'year_tick':1280,'global_year_tick':1280,'citizens':[],'items':[]}
         blob='preamble\n'+BEGIN+'\n'+json.dumps(sample,indent=2)+'\n'+END+'\n'
         self.assertEqual(parse_probe(blob),sample)
 

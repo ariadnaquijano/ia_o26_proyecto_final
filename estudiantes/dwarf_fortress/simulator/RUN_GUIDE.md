@@ -184,7 +184,7 @@ $env:DF_ROOT = 'C:\Games\DwarfFortress-53.17'
 py -3.13 -m dwarf_sim real-probe --df-root "$env:DF_ROOT" --out results\real_snapshot.json
 ```
 
-The read-only probe collects flags, population, year-relative ticks and coarse item counts. It **does not** prove accessibility/pathing, job completion, dwarf needs or calibrated demand. It must be complemented by controlled live production/consumption experiments. The full game executable and DFHack still need to be installed together; `hack.zip` alone is not a complete game installation.
+The read-only probe now collects item IDs, materials, stack units, flags, containers, currently living citizen IDs, year-relative ticks, manager orders and buildings. It **does not** prove accessibility/pathing, job completion, dwarf needs or calibrated demand. For named capture and comparison commands, see `CALIBRATION_GUIDE.md`. The full game executable and DFHack still need to be installed together; `hack.zip` alone is not a complete game installation.
 
 ## 9. Calibrate consumption / production from actual measurements
 

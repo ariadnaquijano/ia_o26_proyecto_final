@@ -31,6 +31,8 @@ On Linux replace `py -3.13` with `python3`.
 
 Every completed `run` produces `report.json`, `daily.csv`, `events.jsonl`, `actions.jsonl`, `transitions.jsonl`, and `final_state.json`. A benchmark produces a folder per policy/seed plus `comparison.csv` and `comparison.json`.
 
+Read-only measurement now supports named `capture` snapshots and `compare-snapshots` reports; see [CALIBRATION_GUIDE.md](CALIBRATION_GUIDE.md) and [CALIBRATION_STATUS.md](CALIBRATION_STATUS.md). Inventory differences alone never become consumption estimates.
+
 ## Scope implemented
 
 | Requested category | Representation |
@@ -62,7 +64,7 @@ On a teammate's machine that has a full running DFHack installation, use an opti
 py -3.13 -m dwarf_sim real-probe --df-root "$env:DF_ROOT" --out results\real_snapshot.json
 ```
 
-The probe **does not queue jobs, change the save, or unpause**. It still requires the user to have launched the real game, loaded a fortress, and set `DF_ROOT` to the local game folder. It has not been executed against a live fortress during this build.
+The probe **does not queue jobs, change the save, or unpause**. It requires the user to have launched the real game, loaded a fortress, and set `DF_ROOT` to the local game folder. A read-only capture succeeded on 2026-12-04; see the status note.
 
 ## Team and course workflow
 
