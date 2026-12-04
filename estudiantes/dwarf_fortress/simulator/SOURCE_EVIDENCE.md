@@ -24,3 +24,9 @@ Therefore the simulator approximates those features and makes them configurable.
 ## Practical consequence
 
 A policy that exploits guessed rules (for example, unrealistic labor speed or infinite safe water) may score highly here and fail in the real game. Validate every important mechanic against actual game observations, version the model, and reevaluate **all** policies after model changes.
+
+## Installed Windows API checks — 2026-12-04
+
+The installed `DF_ROOT/hack/docs/docs/dev/Lua API.txt` documents `getDFVersion`, `getDFHackVersion`, `world.ReadWorldFolder`, `world.ReadCurrentYear`, `world.ReadCurrentTick`, `units.getCitizens`, `units.isDead`, `items.getContainer`, `items.getContainedItems`, and `matinfo.decode`. Read-only Lua calls on the running paused fortress returned game and DFHack versions, seven citizen IDs, 744 items, an item ID/type/material/stack/flag/container sample, and matching `ReadCurrentTick` and `df.global.cur_year_tick`. `world.ReadWorldFolder` returned `region2`. The snapshot remains local under ignored `results/measurements/`.
+
+The team branch `origin/ariadna/pruebas` transport was inspected. Its multiline JSON marker parsing, zero-exit-code Lua traceback detection and timeout bound informed the current transport. Its `world.jobs.list` is a userdata linked list, not an array; `#df.global.world.jobs.list` produced a Lua traceback in a read-only check. Ongoing jobs and completed job history are therefore marked unsupported here. `frame_counter` is not used as an absolute clock.

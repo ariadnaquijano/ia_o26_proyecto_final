@@ -1,6 +1,6 @@
 # Calibration guide — Windows + DFHack 53.17-r1
 
-This guide separates **currently executable commands** from the new data-collector functionality that Codex must build. All Python commands below are from the simulator directory containing `dwarf_sim/`. The project runs locally with Python 3.10+; Python 3.13 is shown for the team's Windows setup. No Docker or WSL is required.
+All Python commands below run from the simulator directory containing `dwarf_sim/`. The project runs locally with Python 3.10+; Python 3.13 is shown for the team's Windows setup. No Docker or WSL is required.
 
 ## 0. Preserve the course repository and game
 
@@ -58,10 +58,10 @@ Test-Path $exe
 & $exe help
 & $exe lua 'print(2+2)'
 & $exe lua 'print(#dfhack.units.getCitizens())'
-& $exe lua 'dfhack.world.SetPauseState(true)'
+& $exe lua 'print(dfhack.world.ReadPauseState())'
 ```
 
-These last commands verify connectivity and leave the game paused; no resources are modified. Do **not** start another game/DFHack instance on the same RPC port without planning.
+These commands only read state. Pause the fortress manually before capturing. Do **not** start another game/DFHack instance on the same RPC port without planning.
 
 ### Existing read-only snapshot
 
@@ -70,7 +70,31 @@ py -3.13 -m dwarf_sim real-probe --df-root "$env:DF_ROOT" --out results\real_bas
 Get-Content results\real_baseline.json
 ```
 
-**Important limitation in v0.2:** `real-probe` saves **one aggregated snapshot**. It does not record item ID/material details, reliable resource consumption events, queued/completed job timings or enough information to infer `c_f` / `c_d`. If the game remains paused, repeated snapshots show no passage of simulation time. A successful probe is only the first calibration prerequisite.
+The current `real-probe` saves one detailed read-only snapshot. It records item IDs, material tokens, stack units, flags, containment, living citizen IDs, manager orders and buildings. It does not observe direct consumption, completed job history, true path access, or job start/finish times. A successful probe is only the first calibration prerequisite.
+
+### Capture and compare (implemented)
+
+```powershell
+# From estudiantes\dwarf_fortress\simulator, with DF_ROOT set to the installed game:
+py -3.13 -m dwarf_sim capture --df-root "$env:DF_ROOT" --name idle_before --out-dir results\measurements
+# Note the exact saved filename printed by the command. No game action occurs here.
+# After a separately authorized, bounded manual experiment on a disposable save:
+py -3.13 -m dwarf_sim capture --df-root "$env:DF_ROOT" --name idle_after --out-dir results\measurements
+py -3.13 -m dwarf_sim compare-snapshots --before results\measurements\idle_before_<timestamp>.json --after results\measurements\idle_after_<timestamp>.json --out results\measurements\idle_comparison.json
+Get-Content results\measurements\idle_comparison.json
+```
+
+Replace `<timestamp>` with the full UTC timestamp printed by each capture. Captures are never overwritten. The report gives elapsed ticks/days using year plus year-relative tick, item ID and stock changes, container occupancy changes, roster changes, and possible confounders. `flag_usable_units` excludes forbidden, in-job and rotten stacks but **does not prove physical access**. A missing baseline citizen is reported as status unknown; current citizens are not proof of who was present at embark. `validated_measurement_rows` remains empty until an event-level measurement can isolate consumption or a job's inputs, outputs and duration. Do not copy stock deltas into the calibration CSV.
+
+To exercise the comparison without a game, use the deliberately synthetic fixture:
+
+```powershell
+py -3.13 -m dwarf_sim compare-snapshots --before examples\synthetic_before.json --after examples\synthetic_after.json --out results\synthetic_comparison.json
+```
+
+It crosses year 5 to 6 by 200 ticks and adds a new drink stack while one existing stack shrinks. The total drink change is +2 units. The correct consumption result is `NOT IDENTIFIABLE`; the fixture is **not real evidence**.
+
+**Read-only status on this machine (2026-12-04, VERIFIED_LIVE):** Installed DF `v0.53.17 win64 ITCH` and DFHack `53.17-r1` responded from `DF_ROOT`. A paused, loaded fortress yielded year 5, year-relative tick 16801 (matching `df.global.cur_year_tick`), 7 currently living citizens, 744 item records, 0 manager orders and 1 building. The local snapshot is `results/measurements/status_20261204T172727401499Z.json` and is ignored by Git. No simulation time was advanced. Cross-year behavior is UNIT_TESTED with synthetic data, not VERIFIED_LIVE.
 
 ## 3. Use Codex for measurement tooling
 
@@ -83,13 +107,15 @@ codex
 
 Paste the contents of `simulator/CODEX_CALIBRATION_TASK.md` as the initial task, or instruct Codex to read and execute that file. It must inspect the real repository and source; do not paste errors back and forth between ChatGPT and Codex.
 
-Codex should write **read-only before/after capture and comparison tooling** with tests. Ask it to finish a task-level verification report. If it needs a human action, it should give the exact command and reason.
+The collector and comparison commands above are implemented. They do not authorize or automate a game experiment.
 
 ## 4. Prepare a controlled real-game experiment (only after the collector works)
 
 First preserve a master fortress. Use the game's save / new-timeline procedure to create a disposable **experiment copy**. Verify in-game which save is loaded. Keep the original untouched. A read-only snapshot can run on any loaded fort; *advancing time or issuing orders* must use the explicitly disposable copy.
 
-For an **idle/consumption interval**:
+Before an **idle/consumption interval**, the human experiment owner must identify the disposable save by name, authorize the specific manual time advance, set a maximum tick/time limit, verify a before snapshot, designate a person to watch the running game and pause immediately on a problem or at the limit, and capture an after snapshot. No unattended run is part of this phase.
+
+For that interval:
 
 1. Record a read-only **before** snapshot with the new collector, including dwarf IDs, inventory by ID/material and actual time.
 2. Keep population, outside threats, active jobs, food production, brewing, hauling/stock transfers, trade and spoilage **controlled or explicitly logged**. Avoid assuming they are absent.
