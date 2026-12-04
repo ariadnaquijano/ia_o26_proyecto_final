@@ -1,5 +1,34 @@
 # Shared policy contract v0.2
 
+## Portable policy boundary (v1)
+
+The original `SurvivalSimulator` observation below remains the internal training contract. For a policy intended to transfer, use `dwarf_sim.portable.PortableEnvironment`: `reset(*, seed=None) -> (observation, info)`, `observe() -> observation`, and `step(action) -> (observation, reward, terminated, truncated, info)`. `PortableSimulator` implements this around the existing simulator without changing its mechanics. `ReadOnlyDFHack` converts a recorded snapshot or calls the live read-only probe; its `reset` and `step` intentionally raise `NotImplementedError` until safe save reset, time control and ordinary order execution are verified on an authorized disposable fortress.
+
+The portable observation is a JSON-compatible dictionary:
+
+| Path | Meaning | Unavailable representation |
+|---|---|---|
+| `schema_version`, `source` | Version 1; `simulator_projection` or `real_dfhack_read_only` | Required |
+| `time.year`, `time.year_tick` | Current DF year and year-relative tick | Required for loaded fort |
+| `time.absolute_ticks` | Absolute clock | Always `null`; no live rollover verified |
+| `population.current_citizen_ids` | Currently living citizen IDs | Required |
+| `population.original_ids`, `original_alive` | Embark cohort and survival | `null`; baseline is not proven embark cohort |
+| `inventory.by_type.TYPE.total_units`, `unflagged_units` | All item stacks by DF item type; unflagged excludes forbidden, in-job and rotten | `by_type: null` for partial captures; unflagged does not prove access |
+| `inventory.accessible_units` | Path-accessible usable stock | `null` |
+| `storage.barrels_total`, `empty_unflagged_barrels`, `drink_units_total` | Direct counts from item records | `null` for partial captures |
+| `storage.drink_units_accessible` | Path-accessible drink stock | `null` |
+| `production.queued_orders` | Raw DFHack manager orders when recorded | `null` in simulator projection; orders are not job completion |
+| `production.ongoing_jobs`, `completed_jobs`, `infrastructure.workshops` | Job and workshop details | `null` until reliable probe support |
+| `status.paused` | Observed pause state | Required |
+| `supported_actions` | Boolean map for WAIT, BREW, MAKE_BARREL | Required |
+| `unavailable` | Names of fields/capabilities not observed | Required list |
+
+`null` means unknown or unsupported, never zero. A recorded excerpt has `items_partial: true`, so no inventory total is calculated from its selected items. The simulator projects the same limited schema, including the same `null` fields; it does not expose hidden simulator needs or future crop timers through this boundary.
+
+Portable actions are `{"type":"WAIT"}`, `{"type":"BREW","quantity":N}`, or `{"type":"MAKE_BARREL","quantity":N}`, with integer `N` from 1 to 30 (default 1), or a list of at most six such actions. WAIT has quantity 1 only. `validate_action` rejects invalid shapes and unsupported actions. The simulator adapter supports all three; WAIT advances one configured simulator decision interval. The real read-only adapter advertises WAIT as a **no-op policy decision**, but has no `step` implementation; BREW and MAKE_BARREL are unsupported and never sent to DFHack. An order being queued would not establish completion.
+
+`PortableThresholdPolicy` is the included transfer-oriented threshold example. It reads only this schema, chooses BREW or MAKE_BARREL when supported and indicated by unflagged stock, and otherwise chooses WAIT. It does not claim game access or successful production. The existing `ThresholdPolicy` below remains unchanged for the full simulator observation.
+
 This specification is shared by all AI strategy tracks. No policy may import private simulator internals or change scoring/initial state during evaluation.
 
 ## Environment
