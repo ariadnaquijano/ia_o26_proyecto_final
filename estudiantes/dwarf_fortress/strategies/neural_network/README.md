@@ -85,6 +85,13 @@ Parámetros utilizados:
 
 Cuando las órdenes pendientes no son observables, la política mantiene una estimación interna. Por lo tanto, estos límites no constituyen una garantía estricta sobre la cola real.
 
+El lector también acepta las órdenes crudas del adaptador DFHack: interpreta
+`CustomReaction` con reacción `BREW_DRINK_FROM_PLANT` como `BREW`, y
+`MakeBarrel` como `MAKE_BARREL`. La cantidad pendiente se toma de
+`amount_left`, por lo que una orden parcialmente completada no vuelve a contar
+su cantidad original. Una lista vacía representa una cola conocida sin órdenes;
+`null` representa una cola desconocida. Las demás órdenes DFHack se ignoran.
+
 ## Instalación
 
 Desde `estudiantes/dwarf_fortress/`, configurar el entorno:

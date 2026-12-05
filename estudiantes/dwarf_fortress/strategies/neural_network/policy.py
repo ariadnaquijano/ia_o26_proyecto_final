@@ -112,13 +112,34 @@ def _observable_pending_orders(observation):
         for order in queued:
             if not isinstance(order, dict):
                 continue
-            kind = str(
-                order.get("type", order.get("kind", order.get("action", "")))
-            ).upper()
-            if kind in counts:
+            job = str(order.get("job", "")).upper()
+            reaction = str(order.get("reaction", "")).upper()
+            if job == "CUSTOMREACTION" and reaction == "BREW_DRINK_FROM_PLANT":
+                kind = "BREW"
+            elif job == "MAKEBARREL":
+                kind = "MAKE_BARREL"
+            elif job:
+                # The raw DFHack queue is known, but this order is unrelated to
+                # either production action owned by this policy.
+                continue
+            else:
+                kind = str(
+                    order.get("type", order.get("kind", order.get("action", "")))
+                ).upper()
+
+            if kind not in counts:
+                continue
+            if job:
+                # DFHack amount_left is the number of manager-order jobs still
+                # pending.  amount_total must not be counted after partial work.
+                quantity = order.get("amount_left")
+                if type(quantity) is not int or quantity < 0:
+                    return None
+            else:
                 quantity = order.get("quantity", 1)
-                if type(quantity) is int and quantity > 0:
-                    counts[kind] += quantity
+                if type(quantity) is not int or quantity <= 0:
+                    continue
+            counts[kind] += quantity
         return counts
     return None
 

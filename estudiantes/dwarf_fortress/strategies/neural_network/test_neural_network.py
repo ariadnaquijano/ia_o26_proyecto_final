@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from dwarf_sim import make_config
-from dwarf_sim.portable import PortableSimulator, validate_action
+from dwarf_sim.portable import PortableSimulator, ReadOnlyDFHack, validate_action
 
 from strategies.neural_network.config import ACTION_NAMES
 from strategies.neural_network.features import (
@@ -22,6 +22,12 @@ from strategies.neural_network.policy import (
     NeuralNetworkPolicy,
     OrderControlledNeuralNetworkPolicy,
     _observable_pending_orders,
+)
+
+
+REAL_FIXTURE = (
+    Path(__file__).resolve().parents[2]
+    / "simulator" / "examples" / "recorded_real_excerpt.json"
 )
 
 
@@ -174,6 +180,60 @@ class OrderControlTests(unittest.TestCase):
         self.assertEqual(
             _observable_pending_orders(observation),
             {"BREW": 2, "MAKE_BARREL": 1},
+        )
+
+    def test_reads_raw_dfhack_orders_using_amount_left(self):
+        observation = portable_observation()
+        observation["production"] = {"queued_orders": [
+            {
+                "job": "CustomReaction",
+                "reaction": "BREW_DRINK_FROM_PLANT",
+                "amount_left": 2,
+                "amount_total": 7,
+            },
+            {
+                "job": "CustomReaction",
+                "reaction": "BREW_DRINK_FROM_PLANT",
+                "amount_left": 1,
+                "amount_total": 3,
+            },
+            {"job": "MakeBarrel", "amount_left": 3, "amount_total": 9},
+            {"job": "MakeBarrel", "amount_left": 0, "amount_total": 2},
+            {"job": "MakeGoblet", "amount_left": 40, "amount_total": 40},
+            {
+                "job": "CustomReaction",
+                "reaction": "MAKE_CHARCOAL",
+                "amount_left": 50,
+                "amount_total": 50,
+            },
+        ]}
+        self.assertEqual(
+            _observable_pending_orders(observation),
+            {"BREW": 3, "MAKE_BARREL": 3},
+        )
+
+    def test_distinguishes_empty_unknown_and_unrelated_queues(self):
+        observation = portable_observation()
+        observation["production"] = {"queued_orders": []}
+        self.assertEqual(
+            _observable_pending_orders(observation),
+            {"BREW": 0, "MAKE_BARREL": 0},
+        )
+        observation["production"]["queued_orders"] = None
+        self.assertIsNone(_observable_pending_orders(observation))
+        observation["production"]["queued_orders"] = [
+            {"job": "MakeGoblet", "amount_left": 12, "amount_total": 12}
+        ]
+        self.assertEqual(
+            _observable_pending_orders(observation),
+            {"BREW": 0, "MAKE_BARREL": 0},
+        )
+
+    def test_real_fixture_has_known_empty_dfhack_queue(self):
+        observation = ReadOnlyDFHack(snapshot_path=REAL_FIXTURE).observe()
+        self.assertEqual(
+            _observable_pending_orders(observation),
+            {"BREW": 0, "MAKE_BARREL": 0},
         )
 
     def test_estimated_pending_postpones_duplicate_network_argmax(self):
