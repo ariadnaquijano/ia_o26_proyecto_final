@@ -8,6 +8,41 @@ usa necesidades individuales, temporizadores internos ni estado oculto.
 Los resultados descritos aquí son **simulados**. No son resultados de Dwarf
 Fortress real ni una calibración del videojuego.
 
+## Avance experimental publicado
+
+El corte parcial del 5 de diciembre de 2026 está documentado en
+[`RESULTS.md`](RESULTS.md). Incluye 5,221 configuraciones completas y 62,652
+episodios comparables de desarrollo; cinco episodios de una configuración
+incompleta se conservaron, pero se excluyeron del agregado. La validación y la
+prueba final siguen pendientes.
+
+Artefactos compactos y reproducibles:
+
+- [`configuration_results.csv`](evidence/partial_2026-12-05/configuration_results.csv):
+  una fila por configuración completa.
+- [`experimental_summary.json`](evidence/partial_2026-12-05/experimental_summary.json):
+  distribución, empates, escenarios y sensibilidad descriptiva.
+- [`best_configuration_provisional.json`](evidence/partial_2026-12-05/best_configuration_provisional.json):
+  índice 0, provisional y no validado.
+- [`experimental_manifest.json`](evidence/partial_2026-12-05/experimental_manifest.json):
+  hashes, inclusión y exclusiones.
+- [`analysis/analyze_partial.py`](analysis/analyze_partial.py): analizador que
+  sólo lee una copia de los resultados.
+
+Para probar la política sin usar las semillas finales, desde este directorio:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONPATH = "$PWD;$PWD\simulator"
+py -3.12 -B -m unittest discover -s strategies/heuristic -p "test_*.py" -v
+py -3.12 -B -m strategies.heuristic.benchmark `
+  --parameters strategies/heuristic/evidence/partial_2026-12-05/best_configuration_provisional.json `
+  --output strategies/heuristic/results/team_check
+```
+
+`team_check` queda bajo `results/`, ignorado por Git. Este benchmark es una
+comprobación preliminar y no sustituye la validación independiente.
+
 ## Preparación en PowerShell
 
 Desde `estudiantes/dwarf_fortress/`:
