@@ -1,5 +1,9 @@
 # Overnight research status
 
+## Frozen final completion — 2026-12-05
+
+The corrected 3100–3103 held-out comparison is complete: 80/80 files passed strict validation. The selected original B checkpoint and search budgets remained frozen. PUCT averaged 61.56 observed survival days, UCT 60.25, network only 59.13, threshold 55.69, and WAIT 35.63. PUCT used 35,891 search transitions versus UCT's 74,545, but their survival tied on 15/16 paired blocks. No further neural training is recommended; see [FINAL_3100_REPORT.md](FINAL_3100_REPORT.md). The earlier status below documents the pre-completion period.
+
 ## Recovery update — 2026-12-05
 
 Option B was selected after the interrupted 3100 comparison: retain completed training, harden restart behavior, and leave extended computation for manual execution. The previous experiment table below reflects development results only. The 3100 final run has three verified valid files (scarce-food WAIT, threshold, network), five archived NUL-filled files, and 77 missing policy episodes; it has **no final summary or winner**. Both existing model checkpoints loaded and matched the hashes in `RECOVERY_STATUS.md`. The 32 A and 32 C v2 JSONL episodes parsed (288 and 278 rows). The legacy 3000 result remains diagnostic.

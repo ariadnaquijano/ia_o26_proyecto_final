@@ -1,5 +1,9 @@
 # Recovery status — 2026-12-05
 
+## Final completion update — 2026-12-05
+
+The corrected frozen 3100–3103 evaluation has since completed and passed strict verification: 80/80 unique episodes, 0 missing or invalid. Two bounded single-worker sessions resumed the three preserved episodes and completed the remaining 77. The selected B checkpoint hash remained unchanged. PUCT had the highest observed mean (61.56 days), UCT 60.25, network 59.13, threshold 55.69, WAIT 35.63. PUCT and UCT tied on 15/16 paired blocks; no survival winner is established. See [FINAL_3100_REPORT.md](FINAL_3100_REPORT.md). The earlier forensic status below is retained as the interruption record.
+
 ## Last verified milestone
 
 All three strategy implementations were committed and pushed before interruption. A produced 32 UCT training episodes (288 rows); B completed 60 epochs; C produced 32 corrected v2 PUCT episodes (278 rows) and completed a 40-epoch fine-tune. The original B checkpoint was selected on development results for the frozen final comparison. The corrected 3100–3103 comparison was interrupted during seed 3100; it is **not complete**.

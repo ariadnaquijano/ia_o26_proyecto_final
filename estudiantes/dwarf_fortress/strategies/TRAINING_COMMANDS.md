@@ -1,5 +1,7 @@
 # Standalone recovery commands (PowerShell)
 
+**Completion update (2026-12-05):** The corrected final comparison is complete and verified at 80/80 episodes. The resume command below is retained for reproduction or interruption recovery; it now skips all valid episodes. Run `VERIFY_FINAL_3100.py --artifacts <existing-artifacts>` for the strict file, manifest, checkpoint, and configuration audit. See [FINAL_3100_REPORT.md](FINAL_3100_REPORT.md) for the final comparison. No more training or evaluation is pending.
+
 Run from the `research/neural-guided-mcts` worktree root, with the existing project virtual environments. The script calls local Python only and starts one process at a time. Its default total cap is 900 seconds and its worker RSS cap is 1024 MB; each stage has a separate episode/epoch cap. Keep the laptop awake while it runs. No Codex session is required. Large artifacts remain in the existing sibling `dwarf_research_artifacts` directory; for Lud, supply a copied artifact directory with `-Artifacts`.
 
 ```powershell
