@@ -31,7 +31,8 @@ Artefactos compactos y reproducibles:
 - [`RESUME_RECOVERY.md`](RESUME_RECOVERY.md): diagnóstico del error de Windows
   y procedimiento que conserva commit y huella del experimento.
 
-Para probar la política sin usar las semillas finales, desde este directorio:
+Para probar la política sin usar las semillas finales, desde
+`estudiantes/dwarf_fortress/`:
 
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
