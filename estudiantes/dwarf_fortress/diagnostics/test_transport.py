@@ -30,6 +30,37 @@ class TransportTests(unittest.TestCase):
             require_mutation_prerequisites({**STATE, "paused": False}, True)
         require_mutation_prerequisites(STATE, True)
 
+    def test_negative_orders(self):
+        import json
+
+        invalid_state = {**STATE, "orders": -3}
+
+        output = BEGIN + "\n" + json.dumps(invalid_state) + "\n" + END
+
+        with self.assertRaises(ValueError):
+            parse_output(output)
+
+    def test_missing_json_markers(self):
+        with self.assertRaises(ValueError):
+            parse_output("DFHack response without markers")
+
+    def test_invalid_field_types(self):
+        import json
+
+        invalid_state = {**STATE, "citizens": "7"}
+        output = BEGIN + "\n" + json.dumps(invalid_state) + "\n" + END
+
+        with self.assertRaises(ValueError):
+            parse_output(output)
+
+    def test_negative_citizens(self):
+        import json
+
+        invalid_state = {**STATE, "citizens": -1}
+        output = BEGIN + "\n" + json.dumps(invalid_state) + "\n" + END
+
+        with self.assertRaises(ValueError):
+            parse_output(output)
 
 if __name__ == "__main__":
     unittest.main()
