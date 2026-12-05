@@ -153,7 +153,10 @@ def main():
         "completed": []}
     atomic_json(manifest, state)
     if args.mode == "report":
-        rows = [json.loads(f.read_text(encoding="utf-8")) for f in (args.artifacts / "mcts").glob("episode_*.json")]
+        evaluated = args.artifacts / "mcts/evaluate_manifest.json"
+        keys = json.loads(evaluated.read_text(encoding="utf-8"))["completed"]
+        rows = [json.loads((args.artifacts / "mcts" / f"episode_{key}.json").read_text(encoding="utf-8"))
+                for key in keys]
         print(json.dumps(summarize(rows), indent=2))
         return
     seeds = TRAIN_SEEDS if args.mode == "train" else (FINAL_SEEDS if args.split == "final" else VALIDATION_SEEDS)

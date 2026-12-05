@@ -92,6 +92,10 @@ def train(args, smoke=False):
         model = build_model(old["hidden"])
         model.load_state_dict(old["model"])
         start_epoch = old["epoch"] + 1
+        if start_epoch >= args.max_epochs:
+            print(json.dumps({"checkpoint": str(checkpoint), "status": "already_complete",
+                              "epochs_completed": start_epoch}))
+            return
     else:
         torch.manual_seed(42)
         model = build_model(args.hidden)
