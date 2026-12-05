@@ -1,6 +1,6 @@
 # Later: transfer policies to real Dwarf Fortress on Hermy, Lud and Silvia
 
-**Status: NOT IMPLEMENTED and NOT LIVE-VERIFIED.** The Python package in this ZIP is only the standalone simulator. It intentionally never launches, patches, or modifies the uploaded `Dwarf Fortress.exe`, and has no direct connection to DFHack.
+**Status:** A read-only DFHack probe and portable observation converter are implemented. Real action execution, time advancement, reset/restore and policy deployment remain **NOT IMPLEMENTED**. The portable simulator adapter is unit tested; the real adapter can only observe a loaded fort or recorded snapshot.
 
 The team has previously verified read-only DFHack transport in native Windows, with prototype code in the class fork's `ariadna/pruebas` development branch. It is *not* part of the current simulator distribution. Merging it should be a separate scoped integration task.
 
