@@ -18,7 +18,10 @@ import traceback
 def atomic_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    temp.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2, default=str) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     for attempt in range(20):
         try:
             os.replace(temp, path)
@@ -39,7 +42,8 @@ def file_hash(path):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--artifacts", type=Path)
-    p.add_argument("--max-wall-seconds", type=float, default=28800)
+    p.add_argument("--max-wall-seconds", type=float, default=900)
+    p.add_argument("--a-search-sims", type=int, default=24)
     p.add_argument("--search-sims", type=int, default=96)
     p.add_argument("--final-seeds", type=int, default=4)
     p.add_argument("--final-seed-start", type=int, default=3100)
@@ -49,7 +53,7 @@ def main():
     args = p.parse_args()
     here = Path(__file__).resolve()
     c_root = here.parents[3]
-    workspace_parent = c_root.parent.parent
+    workspace_parent = c_root.parent.parent if c_root.name == "neural_mcts" else c_root.parent
     worktrees = workspace_parent / "dwarf_research_worktrees"
     roots = {"a": worktrees / "mcts", "b": worktrees / "policy_value",
              "c_generate": worktrees / "neural_mcts",
@@ -72,7 +76,7 @@ def main():
     commands = {
         "a": [str(a_python), str(roots["a"] / "estudiantes/dwarf_fortress/strategies/mcts/cli.py"),
               "train", "--artifacts", str(artifacts), "--max-episodes", "32",
-              "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25"],
+              "--max-search-sims", str(args.a_search_sims), "--depth", "12", "--years", "0.25"],
         "b": [str(b_python), str(roots["b"] / "estudiantes/dwarf_fortress/strategies/policy_value/cli.py"),
               "train", "--artifacts", str(artifacts), "--max-epochs", "60"],
         "c_generate": [str(c_python), str(roots["c_generate"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/cli.py"),
@@ -112,7 +116,7 @@ def main():
         if args.resume and previous.get("status") == "complete" and same_final:
             continue
         remaining = args.max_wall_seconds - (time.monotonic() - started)
-        limit = min(remaining, args.max_wall_seconds * fractions[name])
+        limit = min(remaining, args.max_wall_seconds if args.only else args.max_wall_seconds * fractions[name])
         if limit <= 0:
             state["status"] = "budget_exhausted"
             break
@@ -134,6 +138,28 @@ def main():
                                            stderr=subprocess.STDOUT, timeout=limit + 30)
             job["exit_code"] = completed.returncode
             job["status"] = "complete" if completed.returncode == 0 else "failed"
+            if completed.returncode == 0:
+                if name in ("a", "c_generate", "final"):
+                    if name == "a":
+                        check = artifacts / "demonstrations/train_manifest.json"
+                        target = 32
+                    elif name == "c_generate":
+                        check = artifacts / "neural_mcts/generate_validation_manifest.json"
+                        target = 32
+                    else:
+                        suffix = "" if args.final_seed_start == 3000 else f"_{args.final_seed_start}"
+                        check = artifacts / f"neural_mcts/evaluate_final{suffix}_manifest.json"
+                        target = args.final_seeds * 4 * 5
+                    saved = json.loads(check.read_text(encoding="utf-8")) if check.exists() else {}
+                    if len(set(saved.get("completed", []))) < target:
+                        job["status"] = "partial"
+                elif name in ("b", "c_train"):
+                    import torch
+                    check = base if name == "b" else artifacts / "neural_mcts/improved_v2.pt"
+                    target = 60 if name == "b" else 40
+                    saved = torch.load(check, map_location="cpu", weights_only=False) if check.exists() else {}
+                    if saved.get("epoch", -1) + 1 < target:
+                        job["status"] = "partial"
         except subprocess.TimeoutExpired:
             job["status"] = "timed_out"
         except BaseException:
@@ -143,7 +169,7 @@ def main():
             job["finish_utc"] = time.time()
             atomic_json(state_path, state)
         if job["status"] != "complete":
-            state["status"] = "failed"
+            state["status"] = job["status"]
             break
     else:
         state["status"] = "dry_run" if args.dry_run else "complete"

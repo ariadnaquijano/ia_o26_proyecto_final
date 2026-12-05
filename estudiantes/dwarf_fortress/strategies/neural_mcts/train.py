@@ -32,7 +32,10 @@ def atomic_replace(temp, path):
 
 def atomic_json(path, data):
     temp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    temp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     atomic_replace(temp, path)
 
 
@@ -95,6 +98,8 @@ def main():
                                         args.max_data_mb, args.seed_start)
     checkpoint = out / args.output
     progress = out / (Path(args.output).stem + "_progress.json")
+    if checkpoint.exists() and not args.resume:
+        raise FileExistsError(f"Existing checkpoint: {checkpoint}; use --resume")
     if args.resume and checkpoint.exists():
         initial = torch.load(checkpoint, map_location="cpu", weights_only=False)
         if initial["dataset_sha256"] != data_hash or initial["source_checkpoint_sha256"] != source_hash:
@@ -154,6 +159,7 @@ def main():
                        "teacher": "oracle_search_puct"}
             temp = checkpoint.with_name(checkpoint.name + ".tmp")
             torch.save(payload, temp)
+            with temp.open("r+b") as stream: os.fsync(stream.fileno())
             atomic_replace(temp, checkpoint)
             rss = psutil.Process().memory_info().rss
             if rss > args.max_memory_mb * 1048576:

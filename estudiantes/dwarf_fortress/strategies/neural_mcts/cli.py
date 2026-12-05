@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import statistics
+import subprocess
 import sys
 import time
 import traceback
@@ -26,7 +28,10 @@ SCENARIOS = ("scarce_food", "scarce_drinks", "container_shortage", "combined_sca
 def atomic_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    temp.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2, default=str) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     for n in range(20):
         try:
             os.replace(temp, path)
@@ -71,6 +76,7 @@ def episode(scenario, seed, name, args, collect=False):
                           "action_order": list(ACTIONS), "action_mask": legal,
                           "root_visits": visits, "policy_target": [n / total for n in visits],
                           "decision_day": day, "scenario": scenario, "seed": seed,
+                          "simulator_source_sha": args.source_sha,
                           "teacher": "oracle_search_puct", "teacher_budget": args.max_search_sims,
                           "source_checkpoint_sha256": args.checkpoint_sha256})
         obs, _, done, capped, _ = env.step(action)
@@ -128,29 +134,46 @@ def main():
     args.artifacts = args.artifacts.resolve()
     args.checkpoint = (args.checkpoint or args.artifacts / "policy_value/model.pt").resolve()
     args.checkpoint_sha256 = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
+    args.source_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[4],
+        text=True).strip()
     out = args.artifacts / "neural_mcts"
     out.mkdir(parents=True, exist_ok=True)
     if args.mode == "report":
-        print((out / f"evaluate_{args.split}_summary.json").read_text(encoding="utf-8"))
+        report_start = args.seed_start if args.seed_start is not None else (3000 if args.split == "final" else 2000)
+        suffix = "" if report_start in (2000, 3000) else f"_{report_start}"
+        print((out / f"evaluate_{args.split}{suffix}_summary.json").read_text(encoding="utf-8"))
         return
-    manifest = out / f"{args.mode}_{args.split}_manifest.json"
     expected_start = (42 if args.mode == "smoke" else
                       args.seed_start if args.seed_start is not None else
                       1300 if args.mode == "generate" else
                       3000 if args.split == "final" else 2000)
+    # A seed range is an experiment identity. Keep the legacy 3000 manifest
+    # readable, but never let a new 3100 run replace it.
+    suffix = "" if expected_start in (42, 1300, 2000, 3000) else f"_{expected_start}"
+    manifest = out / f"{args.mode}_{args.split}{suffix}_manifest.json"
     prior = json.loads(manifest.read_text(encoding="utf-8")) if args.resume and manifest.exists() else None
     prior_start = (prior.get("seed_start") if prior else None)
     if prior and prior_start is None and prior.get("completed"):
         prior_start = int(prior["completed"][0].rsplit("_", 2)[1])
     if prior and (prior_start != expected_start or
-                  prior.get("limits", {}).get("max_search_sims") != args.max_search_sims):
-        prior = None
+                  prior.get("limits", {}).get("max_search_sims") != args.max_search_sims or
+                  prior.get("limits", {}).get("depth") != args.depth or
+                  ("years" in prior.get("limits", {}) and prior["limits"]["years"] != args.years) or
+                  ("decision_days" in prior.get("limits", {}) and
+                   prior["limits"]["decision_days"] != args.decision_days)):
+        raise ValueError("Resume configuration differs from the saved run")
+    if manifest.exists() and not args.resume:
+        raise FileExistsError(f"Existing run manifest: {manifest}; use --resume")
     state = prior if prior else {
         "status": "running", "completed": [], "checkpoint_sha256": args.checkpoint_sha256,
         "mode": args.mode, "split": args.split, "seed_start": expected_start,
+        "git_sha": args.source_sha, "python": platform.python_version(),
+        "os": platform.platform(), "action_order": list(ACTIONS),
         "start_utc": time.time(),
         "limits": {k: getattr(args, k) for k in ("max_episodes", "max_wall_seconds",
-                    "max_search_sims", "depth", "max_memory_mb", "max_disk_mb")}}
+                    "max_search_sims", "depth", "years", "decision_days",
+                    "max_memory_mb", "max_disk_mb")}}
     if state["checkpoint_sha256"] != args.checkpoint_sha256:
         raise ValueError("Checkpoint changed since resumed run")
     atomic_json(manifest, state)
@@ -179,17 +202,22 @@ def main():
                 file = out / f"{args.mode}_{args.split}_{key}.json"
                 demo_file = out / f"demo_{key}.jsonl"
                 if args.resume and file.exists() and (args.mode != "generate" or demo_file.exists()):
+                    saved = json.loads(file.read_text(encoding="utf-8"))
+                    if (saved.get("scenario"), saved.get("seed"), saved.get("policy")) != (scenario, seed, name):
+                        raise ValueError(f"Episode identity mismatch: {file}")
                     if key not in state["completed"]:
                         state["completed"].append(key)
                         count += 1
                     continue
+                if file.exists() or demo_file.exists():
+                    raise FileExistsError(f"Partial or existing episode requires inspection: {key}")
                 row, demos = episode(scenario, seed, name, args, collect=args.mode == "generate")
-                atomic_json(file, row)
                 if demos:
                     demo_path = out / f"demo_{key}.jsonl"
                     temp = demo_path.with_name(demo_path.name + f".{os.getpid()}.tmp")
                     temp.write_text("".join(json.dumps(d, separators=(",", ":")) + "\n" for d in demos), encoding="utf-8")
                     os.replace(temp, demo_path)
+                atomic_json(file, row)
                 state["completed"].append(key)
                 state["latest_checkpoint"] = str(file)
                 state["peak_rss_bytes"] = max(state.get("peak_rss_bytes", 0), row["peak_rss_bytes"])
@@ -211,7 +239,7 @@ def main():
     rows = [json.loads((out / f"{args.mode}_{args.split}_{key}.json").read_text(encoding="utf-8"))
             for key in state["completed"]]
     summary = summarize(rows)
-    atomic_json(out / f"{args.mode}_{args.split}_summary.json", summary)
+    atomic_json(out / f"{args.mode}_{args.split}{suffix}_summary.json", summary)
     print(json.dumps(summary, indent=2))
 
 
