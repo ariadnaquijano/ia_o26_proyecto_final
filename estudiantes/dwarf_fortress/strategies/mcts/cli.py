@@ -164,7 +164,7 @@ def main():
         scenarios = SCENARIOS
     start = time.monotonic()
     try:
-        count = 0
+        count = len(state["completed"])
         for seed in seeds:
             for scenario in scenarios:
                 for policy in policies:
@@ -173,7 +173,11 @@ def main():
                         break
                     key = f"{scenario}_{seed}_{policy}"
                     file = out / f"episode_{key}.json"
-                    if args.resume and file.exists():
+                    demo_file = out / f"demo_{key}.jsonl"
+                    if args.resume and file.exists() and (args.mode != "train" or demo_file.exists()):
+                        if key not in state["completed"]:
+                            state["completed"].append(key)
+                            count += 1
                         continue
                     row, demos = episode(scenario, seed, policy, args, collect=args.mode == "train")
                     atomic_json(file, row)
