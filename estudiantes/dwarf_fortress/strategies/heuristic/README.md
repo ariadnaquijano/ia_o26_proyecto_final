@@ -8,6 +8,17 @@ usa necesidades individuales, temporizadores internos ni estado oculto.
 Los resultados descritos aquí son **simulados**. No son resultados de Dwarf
 Fortress real ni una calibración del videojuego.
 
+## Primera versión funcional propuesta
+
+La entrega para integración está resumida en [`V1_HANDOFF.md`](V1_HANDOFF.md).
+El punto de entrada es
+`strategies.heuristic.policy:AdaptiveScorePolicy`, los parámetros congelados
+propuestos están en [`selected_parameters_v1.json`](selected_parameters_v1.json)
+y [`examples/use_selected_v1.py`](examples/use_selected_v1.py) muestra el ciclo
+mínimo `load → reset → act → step → observe_transition`. Esta propuesta fue
+probada en desarrollo y validación, pero todavía no se ha ejecutado en Dwarf
+Fortress real ni en el split de prueba final.
+
 ## Avance experimental publicado
 
 El corte parcial del 5 de diciembre de 2026 está documentado en
