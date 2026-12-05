@@ -20,6 +20,8 @@ The legacy `evaluate_final_manifest.json` refers to **3000–3003**, a diagnosti
 
 The three original worktrees and branches were present. The coordinating foundation worktree contained preexisting untracked `dwarf_survival_sim_v0_2/` and `strategies/AGENTS.md`, which were left untouched. No PR was merged.
 
+Recovery fixes were pushed to A `c604e49`, B `04d207f`, and C `0e5597e` (before this status note). PRs #8, #9 and #10 remain separate, open, unmerged, and stacked on foundation, A and B respectively. The original three worktrees were fast-forwarded to their pushed heads. The coordinating worktree holds the local `research/recovery-hardening` handoff branch.
+
 ## Remaining work and interruption evidence
 
 The missing experiment is the corrected frozen 3100–3103 comparison (77 of 80 policy episodes still missing after preservation of three valid results). Extended training is optional; the v2 checkpoint did not improve development survival. Current tests: A 4/4, B 3/3, C 2/2, simulator 44/44. One-episode A generation and exact resume, a two-epoch B training smoke and exact resume, a one-epoch C fine-tune smoke, a five-policy C search smoke and exact resume, and a PowerShell launcher dry run passed. No long training was launched during recovery.
