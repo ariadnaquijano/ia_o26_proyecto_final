@@ -67,7 +67,7 @@ def episode(scenario, seed, name, args, collect=False):
             legal = action_mask(obs)
             if total != args.max_search_sims or any(visits[i] and not legal[i] for i in range(5)):
                 raise ValueError("Invalid PUCT root visits")
-            demos.append({"schema_version": "puct-demo-v1", "observation": obs,
+            demos.append({"schema_version": "puct-demo-v2", "observation": obs,
                           "action_order": list(ACTIONS), "action_mask": legal,
                           "root_visits": visits, "policy_target": [n / total for n in visits],
                           "decision_day": day, "scenario": scenario, "seed": seed,
@@ -120,6 +120,7 @@ def main():
     p.add_argument("--years", type=float, default=0.25)
     p.add_argument("--decision-days", type=int, default=7)
     p.add_argument("--eval-seeds", type=int, default=2)
+    p.add_argument("--seed-start", type=int)
     p.add_argument("--max-memory-mb", type=int, default=3072)
     p.add_argument("--max-disk-mb", type=int, default=512)
     p.add_argument("--resume", action="store_true")
@@ -130,12 +131,24 @@ def main():
     out = args.artifacts / "neural_mcts"
     out.mkdir(parents=True, exist_ok=True)
     if args.mode == "report":
-        print((out / f"{args.split}_summary.json").read_text(encoding="utf-8"))
+        print((out / f"evaluate_{args.split}_summary.json").read_text(encoding="utf-8"))
         return
     manifest = out / f"{args.mode}_{args.split}_manifest.json"
-    state = json.loads(manifest.read_text(encoding="utf-8")) if args.resume and manifest.exists() else {
+    expected_start = (42 if args.mode == "smoke" else
+                      args.seed_start if args.seed_start is not None else
+                      1300 if args.mode == "generate" else
+                      3000 if args.split == "final" else 2000)
+    prior = json.loads(manifest.read_text(encoding="utf-8")) if args.resume and manifest.exists() else None
+    prior_start = (prior.get("seed_start") if prior else None)
+    if prior and prior_start is None and prior.get("completed"):
+        prior_start = int(prior["completed"][0].rsplit("_", 2)[1])
+    if prior and (prior_start != expected_start or
+                  prior.get("limits", {}).get("max_search_sims") != args.max_search_sims):
+        prior = None
+    state = prior if prior else {
         "status": "running", "completed": [], "checkpoint_sha256": args.checkpoint_sha256,
-        "mode": args.mode, "split": args.split, "start_utc": time.time(),
+        "mode": args.mode, "split": args.split, "seed_start": expected_start,
+        "start_utc": time.time(),
         "limits": {k: getattr(args, k) for k in ("max_episodes", "max_wall_seconds",
                     "max_search_sims", "depth", "max_memory_mb", "max_disk_mb")}}
     if state["checkpoint_sha256"] != args.checkpoint_sha256:
@@ -145,10 +158,11 @@ def main():
         pairs = [("scarce_food", 42)]
         policies = ("wait", "threshold", "network", "uct", "puct")
     elif args.mode == "generate":
-        pairs = [(scenario, seed) for seed in range(1200, 1300) for scenario in SCENARIOS]
+        first = args.seed_start if args.seed_start is not None else 1300
+        pairs = [(scenario, seed) for seed in range(first, first + 100) for scenario in SCENARIOS]
         policies = ("puct",)
     else:
-        first = 3000 if args.split == "final" else 2000
+        first = args.seed_start if args.seed_start is not None else (3000 if args.split == "final" else 2000)
         pairs = [(scenario, seed) for seed in range(first, first + args.eval_seeds)
                  for scenario in SCENARIOS]
         policies = ("wait", "threshold", "network", "uct", "puct")

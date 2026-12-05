@@ -11,17 +11,20 @@ from policy_value.policy import PolicyValuePolicy, encode
 from dwarf_sim.portable import from_simulator
 
 
-def select_puct(node, mask, priors, exploration):
+def select_puct(node, mask, priors, exploration, value_scale=1.0):
     legal = [i for i, ok in enumerate(mask) if ok]
     if not legal: raise ValueError("No legal action")
+    unvisited = [i for i in legal if node.counts[i] == 0]
+    if unvisited:
+        return max(unvisited, key=lambda i: priors[i])
     return max(legal, key=lambda i:
-               (node.totals[i] / node.counts[i] if node.counts[i] else 0.0)
+               node.totals[i] / node.counts[i] / value_scale
                + exploration * priors[i] * math.sqrt(node.visits + 1) / (1 + node.counts[i]))
 
 
 class NeuralGuidedMCTSPolicy(PureMCTSPolicy):
     def __init__(self, checkpoint, environment=None, simulations=24, depth=12,
-                 seed=0, exploration=8.0):
+                 seed=0, exploration=1.5):
         super().__init__(environment, simulations, depth, seed, exploration)
         self.student = PolicyValuePolicy(checkpoint)
         self.oracle_search = environment is not None
@@ -48,7 +51,8 @@ class NeuralGuidedMCTSPolicy(PureMCTSPolicy):
         if depth >= self.depth:
             return normalized_value * max(0, sim.config.horizon_days - sim.day)
         legal = action_mask(obs)
-        index = select_puct(node, legal, priors, self.exploration)
+        index = select_puct(node, legal, priors, self.exploration,
+                            value_scale=max(1, sim.config.horizon_days - sim.day))
         _, reward, done, capped, _ = sim.step(dict(ACTIONS[index]))
         self.search_transitions += 1
         if done or capped:

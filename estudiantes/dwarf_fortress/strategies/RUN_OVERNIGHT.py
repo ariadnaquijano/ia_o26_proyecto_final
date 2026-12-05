@@ -40,8 +40,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--artifacts", type=Path)
     p.add_argument("--max-wall-seconds", type=float, default=28800)
-    p.add_argument("--search-sims", type=int, default=24)
+    p.add_argument("--search-sims", type=int, default=96)
     p.add_argument("--final-seeds", type=int, default=4)
+    p.add_argument("--final-seed-start", type=int, default=3100)
     p.add_argument("--only", choices=("a", "b", "c_generate", "c_train", "final"))
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--resume", action="store_true")
@@ -70,20 +71,26 @@ def main():
     base = artifacts / "policy_value/model.pt"
     commands = {
         "a": [str(a_python), str(roots["a"] / "estudiantes/dwarf_fortress/strategies/mcts/cli.py"),
-              "train", "--artifacts", str(artifacts), "--resume", "--max-episodes", "32",
+              "train", "--artifacts", str(artifacts), "--max-episodes", "32",
               "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25"],
         "b": [str(b_python), str(roots["b"] / "estudiantes/dwarf_fortress/strategies/policy_value/cli.py"),
-              "train", "--artifacts", str(artifacts), "--resume", "--max-epochs", "60"],
+              "train", "--artifacts", str(artifacts), "--max-epochs", "60"],
         "c_generate": [str(c_python), str(roots["c_generate"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/cli.py"),
-                       "generate", "--artifacts", str(artifacts), "--resume", "--max-episodes", "32",
-                       "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25"],
+                       "generate", "--artifacts", str(artifacts), "--max-episodes", "32",
+                       "--seed-start", "1300", "--max-search-sims", str(args.search_sims),
+                       "--depth", "12", "--years", "0.25"],
         "c_train": [str(c_python), str(roots["c_train"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/train.py"),
-                    "--artifacts", str(artifacts), "--resume", "--max-epochs", "40"],
+                    "--artifacts", str(artifacts), "--seed-start", "1300",
+                    "--output", "improved_v2.pt", "--max-epochs", "40"],
         "final": [str(c_python), str(roots["final"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/cli.py"),
                   "evaluate", "--artifacts", str(artifacts), "--checkpoint", str(base),
-                  "--split", "final", "--resume", "--eval-seeds", str(args.final_seeds),
+                  "--split", "final", "--seed-start", str(args.final_seed_start),
+                  "--eval-seeds", str(args.final_seeds),
                   "--max-episodes", str(args.final_seeds * 4 * 5),
                   "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25"]}
+    if args.resume:
+        for command in commands.values():
+            command.append("--resume")
     fractions = {"a": .20, "b": .20, "c_generate": .35, "c_train": .10, "final": .15}
     state_path = reports / "overnight_controller.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if args.resume and state_path.exists() else {
@@ -95,10 +102,14 @@ def main():
                      for k, v in roots.items()},
         "artifact_hashes": {"base_model": file_hash(base),
                             "improved_model": file_hash(artifacts / "neural_mcts/improved.pt")}}
+    state["branch_heads_current"] = {k: git(v, "rev-parse", "HEAD") for k, v in roots.items()}
     selected = [args.only] if args.only else list(commands)
     started = time.monotonic()
     for name in selected:
-        if args.resume and state["jobs"].get(name, {}).get("status") == "complete":
+        previous = state["jobs"].get(name, {})
+        same_final = name != "final" or ("--seed-start" in previous.get("command", []) and
+                     previous["command"][previous["command"].index("--seed-start") + 1] == str(args.final_seed_start))
+        if args.resume and previous.get("status") == "complete" and same_final:
             continue
         remaining = args.max_wall_seconds - (time.monotonic() - started)
         limit = min(remaining, args.max_wall_seconds * fractions[name])
@@ -108,6 +119,7 @@ def main():
         command = commands[name] + ["--max-wall-seconds", str(int(limit))]
         job = {"status": "not_started" if args.dry_run else "running",
                "command": command, "cwd": str(roots[name]),
+               "source_sha": git(roots[name], "rev-parse", "HEAD"),
                "wall_limit_seconds": limit, "start_utc": time.time()}
         state["jobs"][name] = job
         atomic_json(state_path, state)

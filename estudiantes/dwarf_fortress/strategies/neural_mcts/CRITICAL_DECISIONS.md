@@ -31,3 +31,33 @@ Changes to code or experiment version: Evaluation configuration only; no simulat
 Tests/results: 24- and 96-simulation development pilots above.
 
 What remains uncertain or reversible: Final generalization and confidence intervals await the frozen test run.
+
+## 2026-12-05 / research/neural-guided-mcts / PUCT scale correction
+
+Problem and observed evidence: In the first 3000–3003 held-out run, PUCT matched network-only action outcomes on all 16 pairs. Inspection of the already generated training root counts showed many `[24,0,0,0,0]` distributions. PUCT compared Q values in survival **days** (often tens of days) with an exploration bonus near one, so it failed to revisit untried actions. This was an algorithm defect, not evidence that search added no value.
+
+Options considered: raise the exploration coefficient arbitrarily, normalize Q to the same scale as the network value, or force each legal action to be tried. Chosen action and why: Normalize action Q by remaining horizon days and visit each legal action once before ordinary PUCT selection. Use an exploration coefficient of 1.5 in normalized units. This retains real survival-day reward backup and makes the selection rule dimensionally consistent.
+
+Scientific trade-off and transferability impact: The initial 3000–3003 holdout is now a diagnostic result for the flawed version and is excluded from corrected final model selection and claims. The corrected final uses fresh, previously untouched 3100–3103 seeds, declared before seeing their outcomes. Search remains oracle-only.
+
+Changes to code or experiment version: `policy.py` selection; test for exploration of every legal root action; corrected PUCT demonstration schema `puct-demo-v2` and 1300-series training seeds. Original v1 demonstrations and checkpoint remain external for audit.
+
+Tests/results: Corrected C tests passed. On the same eight **development** pairs at 96 matched simulations, corrected PUCT and UCT both averaged 59.875 days; PUCT used 17,120 searched transitions and 60.47 seconds versus UCT's 37,211 transitions and 76.84 seconds. This is a development finding, not a held-out performance claim.
+
+What remains uncertain or reversible: Improved search efficiency may or may not generalize. A fresh final run is required, and any v2 fine-tune must be selected without looking at its outcome.
+
+## 2026-12-05 / research/neural-guided-mcts / v2 checkpoint selection
+
+Problem and observed evidence: A corrected 32-episode PUCT teacher run produced 278 public-observation records (210 train, 68 validation) and a 40-epoch v2 student. On eight development pairs, PUCT with the v2 student averaged 59.875 survival days, equal to PUCT with B's original model. The v2 variant used 17,249 search transitions and 60.81 seconds versus 17,120 and 60.47 for the base model; both network-only versions averaged 58.0 days.
+
+Options considered: select v2 for its newer targets, train further, or retain B's simpler frozen model.
+
+Chosen action and why: Retain B's original checkpoint for the fresh 3100–3103 final comparison. The v2 model has no measured development survival gain and slightly higher search cost. Keep the v2 checkpoint and data as an auditable negative result.
+
+Scientific trade-off and transferability impact: This avoids selecting a more complex model without evidence. It does not change the oracle-only status of PUCT or real-game read-only limitation.
+
+Changes to code or experiment version: No policy change; final checkpoint selection recorded. V2 checkpoint SHA-256 `8CC6C8E68DC93E4FD3893E0C7F55D0E029F73850FA09B93A55C0967B27D5843A`.
+
+Tests/results: v2 training completed in 1.79 seconds after 227.13 seconds of PUCT data collection; development evaluation completed successfully. The final 3100–3103 seeds remain unseen at this decision.
+
+What remains uncertain or reversible: The eight development pairs are too few to rule out a modest v2 benefit elsewhere; fresh final results must not be used to retune this choice.

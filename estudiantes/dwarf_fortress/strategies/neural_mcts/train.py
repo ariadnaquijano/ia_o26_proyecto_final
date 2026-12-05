@@ -36,7 +36,7 @@ def atomic_json(path, data):
     atomic_replace(temp, path)
 
 
-def load_rows(folder, source_hash, max_rows, max_data_mb):
+def load_rows(folder, source_hash, max_rows, max_data_mb, seed_start):
     files = sorted(folder.glob("demo_*_puct.jsonl"))
     if not files: raise FileNotFoundError("No generated PUCT demonstrations")
     if sum(f.stat().st_size for f in files) > max_data_mb * 1048576:
@@ -45,14 +45,17 @@ def load_rows(folder, source_hash, max_rows, max_data_mb):
     digest = hashlib.sha256()
     for file in files:
         raw = file.read_bytes()
+        parsed = [json.loads(line) for line in raw.splitlines()]
+        if not parsed or not seed_start <= parsed[0]["seed"] < seed_start + 100:
+            continue
         digest.update(raw)
-        for line in raw.splitlines():
-            row = json.loads(line)
-            if (row["schema_version"] != "puct-demo-v1" or
+        for row in parsed:
+            expected_version = "puct-demo-v2" if seed_start >= 1300 else "puct-demo-v1"
+            if (row["schema_version"] != expected_version or
                 row["teacher"] != "oracle_search_puct" or
                 tuple(row["action_order"]) != ACTIONS or
                 row["source_checkpoint_sha256"] != source_hash or
-                not 1200 <= row["seed"] < 1300):
+                not seed_start <= row["seed"] < seed_start + 100):
                 raise ValueError("Invalid PUCT demonstration provenance")
             legal = action_mask(row["observation"])
             target = row["policy_target"]
@@ -81,14 +84,17 @@ def main():
     p.add_argument("--learning-rate", type=float, default=0.0002)
     p.add_argument("--patience", type=int, default=12)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--seed-start", type=int, default=1300)
+    p.add_argument("--output", default="improved.pt")
     args = p.parse_args()
     torch.set_num_threads(1)
     out = args.artifacts.resolve() / "neural_mcts"
     source = (args.source_checkpoint or args.artifacts.resolve() / "policy_value/model.pt").resolve()
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    train, valid, data_hash = load_rows(out, source_hash, args.max_replay_rows, args.max_data_mb)
-    checkpoint = out / "improved.pt"
-    progress = out / "training_progress.json"
+    train, valid, data_hash = load_rows(out, source_hash, args.max_replay_rows,
+                                        args.max_data_mb, args.seed_start)
+    checkpoint = out / args.output
+    progress = out / (Path(args.output).stem + "_progress.json")
     if args.resume and checkpoint.exists():
         initial = torch.load(checkpoint, map_location="cpu", weights_only=False)
         if initial["dataset_sha256"] != data_hash or initial["source_checkpoint_sha256"] != source_hash:
