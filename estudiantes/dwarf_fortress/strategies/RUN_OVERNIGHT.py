@@ -45,6 +45,7 @@ def main():
     p.add_argument("--max-wall-seconds", type=float, default=900)
     p.add_argument("--a-search-sims", type=int, default=24)
     p.add_argument("--search-sims", type=int, default=96)
+    p.add_argument("--max-memory-mb", type=int, default=1024)
     p.add_argument("--final-seeds", type=int, default=4)
     p.add_argument("--final-seed-start", type=int, default=3100)
     p.add_argument("--only", choices=("a", "b", "c_generate", "c_train", "final"))
@@ -76,22 +77,27 @@ def main():
     commands = {
         "a": [str(a_python), str(roots["a"] / "estudiantes/dwarf_fortress/strategies/mcts/cli.py"),
               "train", "--artifacts", str(artifacts), "--max-episodes", "32",
-              "--max-search-sims", str(args.a_search_sims), "--depth", "12", "--years", "0.25"],
+              "--max-search-sims", str(args.a_search_sims), "--depth", "12", "--years", "0.25",
+              "--max-memory-mb", str(args.max_memory_mb)],
         "b": [str(b_python), str(roots["b"] / "estudiantes/dwarf_fortress/strategies/policy_value/cli.py"),
-              "train", "--artifacts", str(artifacts), "--max-epochs", "60"],
+              "train", "--artifacts", str(artifacts), "--max-epochs", "60",
+              "--max-memory-mb", str(args.max_memory_mb)],
         "c_generate": [str(c_python), str(roots["c_generate"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/cli.py"),
                        "generate", "--artifacts", str(artifacts), "--max-episodes", "32",
                        "--seed-start", "1300", "--max-search-sims", str(args.search_sims),
-                       "--depth", "12", "--years", "0.25"],
+                       "--depth", "12", "--years", "0.25",
+                       "--max-memory-mb", str(args.max_memory_mb)],
         "c_train": [str(c_python), str(roots["c_train"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/train.py"),
                     "--artifacts", str(artifacts), "--seed-start", "1300",
-                    "--output", "improved_v2.pt", "--max-epochs", "40"],
+                    "--output", "improved_v2.pt", "--max-epochs", "40",
+                    "--max-memory-mb", str(args.max_memory_mb)],
         "final": [str(c_python), str(roots["final"] / "estudiantes/dwarf_fortress/strategies/neural_mcts/cli.py"),
                   "evaluate", "--artifacts", str(artifacts), "--checkpoint", str(base),
                   "--split", "final", "--seed-start", str(args.final_seed_start),
                   "--eval-seeds", str(args.final_seeds),
                   "--max-episodes", str(args.final_seeds * 4 * 5),
-                  "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25"]}
+                  "--max-search-sims", str(args.search_sims), "--depth", "12", "--years", "0.25",
+                  "--max-memory-mb", str(args.max_memory_mb)]}
     if args.resume:
         for command in commands.values():
             command.append("--resume")

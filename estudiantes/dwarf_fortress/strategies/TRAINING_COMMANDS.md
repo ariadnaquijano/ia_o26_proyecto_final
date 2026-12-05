@@ -1,6 +1,6 @@
 # Standalone recovery commands (PowerShell)
 
-Run from the `research/neural-guided-mcts` worktree root, with the existing project virtual environments. The script calls local Python only and starts one process at a time. Its default total cap is 900 seconds; each stage has a separate episode/epoch cap. Keep the laptop awake while it runs. No Codex session is required. Large artifacts remain in the existing sibling `dwarf_research_artifacts` directory; for Lud, supply a copied artifact directory with `-Artifacts`.
+Run from the `research/neural-guided-mcts` worktree root, with the existing project virtual environments. The script calls local Python only and starts one process at a time. Its default total cap is 900 seconds and its worker RSS cap is 1024 MB; each stage has a separate episode/epoch cap. Keep the laptop awake while it runs. No Codex session is required. Large artifacts remain in the existing sibling `dwarf_research_artifacts` directory; for Lud, supply a copied artifact directory with `-Artifacts`.
 
 ```powershell
 $launch = 'estudiantes/dwarf_fortress/strategies/RUN_RECOVERY.ps1'
