@@ -24,7 +24,10 @@ SCENARIOS = ("scarce_food", "scarce_drinks", "container_shortage", "combined_sca
 def atomic_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, indent=2, default=str) + "\n", encoding="utf-8")
+    with tmp.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2, default=str) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     atomic_replace(tmp, path)
 
 
@@ -85,10 +88,14 @@ def train(args, smoke=False):
     out.mkdir(parents=True, exist_ok=True)
     checkpoint = out / ("smoke.pt" if smoke else "model.pt")
     progress = out / ("smoke_progress.json" if smoke else "progress.json")
+    if checkpoint.exists() and not args.resume:
+        raise FileExistsError(f"Existing checkpoint: {checkpoint}; use --resume")
     if args.resume and checkpoint.exists():
         old = torch.load(checkpoint, map_location="cpu", weights_only=False)
         if old["dataset_sha256"] != digest:
             raise ValueError("Dataset changed since checkpoint")
+        if old.get("features") != FEATURES or old.get("actions") != ACTIONS:
+            raise ValueError("Checkpoint feature/action schema mismatch")
         model = build_model(old["hidden"])
         model.load_state_dict(old["model"])
         start_epoch = old["epoch"] + 1
@@ -149,6 +156,7 @@ def train(args, smoke=False):
                        "value_target": "actual remaining survival / remaining horizon; capped is right-censored"}
             tmp = checkpoint.with_suffix(".tmp")
             torch.save(payload, tmp)
+            with tmp.open("r+b") as stream: os.fsync(stream.fileno())
             atomic_replace(tmp, checkpoint)
             if checkpoint.stat().st_size > args.max_checkpoint_mb * 1048576:
                 raise OSError("Checkpoint exceeded disk cap")
