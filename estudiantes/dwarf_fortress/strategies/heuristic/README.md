@@ -28,6 +28,8 @@ Artefactos compactos y reproducibles:
   hashes, inclusión y exclusiones.
 - [`analysis/analyze_partial.py`](analysis/analyze_partial.py): analizador que
   sólo lee una copia de los resultados.
+- [`RESUME_RECOVERY.md`](RESUME_RECOVERY.md): diagnóstico del error de Windows
+  y procedimiento que conserva commit y huella del experimento.
 
 Para probar la política sin usar las semillas finales, desde este directorio:
 
