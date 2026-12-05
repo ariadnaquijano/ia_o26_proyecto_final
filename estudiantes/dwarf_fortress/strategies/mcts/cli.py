@@ -34,7 +34,10 @@ def atomic_json(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as stream:
+        stream.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(temp, path)
 
 
@@ -140,6 +143,8 @@ def main():
     out = args.artifacts.resolve() / ("demonstrations" if args.mode == "train" else "mcts")
     out.mkdir(parents=True, exist_ok=True)
     manifest = out / (args.mode + "_manifest.json")
+    if manifest.exists() and not args.resume and args.mode != "report":
+        raise FileExistsError(f"Existing run manifest: {manifest}; use --resume")
     state = json.loads(manifest.read_text(encoding="utf-8")) if args.resume and manifest.exists() else {
         "status": "running", "mode": args.mode, "start_utc": time.time(),
         "git_sha": args.base_sha, "python": platform.python_version(),
@@ -151,6 +156,11 @@ def main():
                   "max_search_sims", "depth", "years", "decision_days",
                   "max_disk_mb", "max_memory_mb")},
         "completed": []}
+    if args.resume and manifest.exists():
+        old_limits = state.get("limits", {})
+        for key in ("max_search_sims", "depth", "years", "decision_days"):
+            if old_limits.get(key) != getattr(args, key):
+                raise ValueError(f"Resume configuration changed: {key}")
     atomic_json(manifest, state)
     if args.mode == "report":
         evaluated = args.artifacts / "mcts/evaluate_manifest.json"
@@ -178,17 +188,22 @@ def main():
                     file = out / f"episode_{key}.json"
                     demo_file = out / f"demo_{key}.jsonl"
                     if args.resume and file.exists() and (args.mode != "train" or demo_file.exists()):
+                        saved = json.loads(file.read_text(encoding="utf-8"))
+                        if (saved.get("scenario"), saved.get("seed"), saved.get("policy")) != (scenario, seed, policy):
+                            raise ValueError(f"Episode identity mismatch: {file}")
                         if key not in state["completed"]:
                             state["completed"].append(key)
                             count += 1
                         continue
+                    if file.exists() or demo_file.exists():
+                        raise FileExistsError(f"Partial or existing episode requires inspection: {key}")
                     row, demos = episode(scenario, seed, policy, args, collect=args.mode == "train")
-                    atomic_json(file, row)
                     if demos:
                         path = out / f"demo_{key}.jsonl"
                         temp = path.with_name(path.name + ".tmp")
                         temp.write_text("".join(json.dumps(d, separators=(",", ":")) + "\n" for d in demos), encoding="utf-8")
                         os.replace(temp, path)
+                    atomic_json(file, row)
                     state["completed"].append(key)
                     state["latest_checkpoint"] = str(file)
                     state["peak_rss_bytes"] = max(state.get("peak_rss_bytes", 0),
