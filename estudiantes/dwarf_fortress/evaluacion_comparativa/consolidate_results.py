@@ -23,7 +23,7 @@ from typing import Any, Iterable, Sequence
 
 SCHEMA_VERSION = 1
 GROUP_ORDER = ("portable", "oracle", "extended")
-STRATEGY_ORDER = (
+BASE_STRATEGY_ORDER = (
     "wait",
     "portable_threshold",
     "adaptive_score_v1",
@@ -33,6 +33,7 @@ STRATEGY_ORDER = (
     "neural_guided_mcts",
     "agente_c",
 )
+STRATEGY_ORDER = BASE_STRATEGY_ORDER + ("agente_ga",)
 BASELINES = ("wait", "portable_threshold")
 SCIENTIFIC_EXPERIMENT_FIELDS = (
     "comparison_mode",
@@ -153,6 +154,13 @@ TRAINING_SEED_PROVENANCE = {
         "source_commit": "4f3a7e6caaf040ea50a18f45a99f80c8868dce29",
         "source_path": "estudiantes/dwarf_fortress/rl/agente_c.py",
         "note": "solapamiento confirmado con las 20 semillas exploratorias",
+    },
+    "agente_ga": {
+        "scope": "entrenamiento evolutivo con semillas de entorno 0–899",
+        "seeds": tuple(range(0, 900)),
+        "source_commit": "39322ceef9bc108a66dd5417ef47a1b78a831298",
+        "source_path": "estudiantes/dwarf_fortress/ga/agente_ga.py",
+        "note": "genoma congelado; solapamiento confirmado con las 20 semillas exploratorias",
     },
 }
 
@@ -426,13 +434,32 @@ def validate_combined(audits: Sequence[RunAudit]) -> dict[str, Any]:
         })
         if not same:
             discrepancies.append(field)
+    provenance_fields = {
+        "evaluator_source_sha256", "repository.branch", "repository.head",
+        "host.python", "host.platform", "host.psutil", "artifact_root",
+    }
+    provenance_discrepancies = [
+        field for field in discrepancies if field in provenance_fields
+    ]
+    discrepancies = [
+        field for field in discrepancies if field not in provenance_fields
+    ]
     all_episodes = [row for audit in audits for row in audit.episodes]
     all_jobs = [str(row["job_id"]) for row in all_episodes]
     all_keys = [logical_key(row) for row in all_episodes]
     require(len(all_jobs) == len(set(all_jobs)), "job_id duplicado entre corridas")
     require(len(all_keys) == len(set(all_keys)), "episodio lógico duplicado entre corridas")
     strategies = tuple(strategy for strategy in STRATEGY_ORDER if any(row["strategy"] == strategy for row in all_episodes))
-    require(set(strategies) == set(STRATEGY_ORDER), f"conjunto de políticas incompatible: {sorted(set(strategies))}")
+    observed_strategies = {str(row["strategy"]) for row in all_episodes}
+    require(
+        observed_strategies <= set(STRATEGY_ORDER),
+        f"políticas desconocidas: {sorted(observed_strategies-set(STRATEGY_ORDER))}",
+    )
+    require(
+        set(BASE_STRATEGY_ORDER) <= observed_strategies,
+        "faltan políticas de la evidencia histórica: "
+        f"{sorted(set(BASE_STRATEGY_ORDER)-observed_strategies)}",
+    )
     expected_blocks = {
         (scenario, int(env_seed), int(policy_seed))
         for scenario in reference["experiment"]["scenarios"]
@@ -444,8 +471,8 @@ def validate_combined(audits: Sequence[RunAudit]) -> dict[str, Any]:
         observed_by_block[block_key(row)].add(str(row["strategy"]))
     require(set(observed_by_block) == expected_blocks, "bloques experimentales faltantes o extra")
     for key, present in observed_by_block.items():
-        require(present == set(STRATEGY_ORDER), f"políticas incompletas en bloque {key}: {sorted(set(STRATEGY_ORDER)-present)}")
-    require(len(all_episodes) == len(expected_blocks) * len(STRATEGY_ORDER), "conteo combinado incompatible")
+        require(present == observed_strategies, f"políticas incompletas en bloque {key}: {sorted(observed_strategies-present)}")
+    require(len(all_episodes) == len(expected_blocks) * len(strategies), "conteo combinado incompatible")
     return {
         "episodes": all_episodes,
         "strategies": strategies,
@@ -453,6 +480,8 @@ def validate_combined(audits: Sequence[RunAudit]) -> dict[str, Any]:
         "config_rows": config_rows,
         "configuration_equivalent": not discrepancies,
         "configuration_discrepancies": discrepancies,
+        "provenance_equivalent": not provenance_discrepancies,
+        "provenance_discrepancies": provenance_discrepancies,
     }
 
 
@@ -525,12 +554,25 @@ def episode_public_row(row: dict[str, Any]) -> dict[str, Any]:
     return {field: row.get(field) for field in fields}
 
 
-def paired_tables(episodes: Sequence[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def paired_tables(
+    episodes: Sequence[dict[str, Any]],
+    strategies: Sequence[str] | None = None,
+    baselines: Sequence[str] = BASELINES,
+    targets: Sequence[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    strategies = tuple(strategies or (
+        name for name in STRATEGY_ORDER
+        if any(row["strategy"] == name for row in episodes)
+    ))
+    baselines = tuple(baselines)
+    targets = tuple(targets or strategies)
+    require(set(baselines) <= set(strategies), "baseline pareado ausente")
+    require(set(targets) <= set(strategies), "política pareada ausente")
     index = {(str(row["strategy"]),) + block_key(row): row for row in episodes}
     blocks = sorted({block_key(row) for row in episodes})
     block_rows: list[dict[str, Any]] = []
-    for baseline in BASELINES:
-        for target in STRATEGY_ORDER:
+    for baseline in baselines:
+        for target in targets:
             if target == baseline:
                 continue
             for scenario, env_seed, policy_seed in blocks:
@@ -551,8 +593,8 @@ def paired_tables(episodes: Sequence[dict[str, Any]]) -> tuple[list[dict[str, An
     seeds = sorted({int(row["environment_seed"]) for row in block_rows})
     scopes.extend(("scenario", scenario, lambda row, scenario=scenario: row["scenario"] == scenario) for scenario in scenarios)
     scopes.extend(("seed", seed, lambda row, seed=seed: row["environment_seed"] == seed) for seed in seeds)
-    for baseline in BASELINES:
-        for target in STRATEGY_ORDER:
+    for baseline in baselines:
+        for target in targets:
             if target == baseline:
                 continue
             candidates = [row for row in block_rows if row["baseline"] == baseline and row["strategy"] == target]
@@ -572,14 +614,17 @@ def paired_tables(episodes: Sequence[dict[str, Any]]) -> tuple[list[dict[str, An
     return block_rows, aggregate_rows
 
 
-def policy_contract_rows(manifests: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+def policy_contract_rows(
+    manifests: Sequence[dict[str, Any]], strategies: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
     preflight: dict[str, dict[str, Any]] = {}
     for manifest in manifests:
         for name, details in manifest["strategy_preflight"].items():
             require(name not in preflight, f"política repetida entre manifiestos: {name}")
             preflight[name] = details
     rows = []
-    for strategy in STRATEGY_ORDER:
+    strategies = tuple(strategies or (name for name in STRATEGY_ORDER if name in preflight))
+    for strategy in strategies:
         details = preflight[strategy]
         artifacts = [
             f"{item['key']}:{item['required_sha256']}"
@@ -603,10 +648,12 @@ def policy_contract_rows(manifests: Sequence[dict[str, Any]]) -> list[dict[str, 
     return rows
 
 
-def seed_overlap_rows(evaluation_seeds: Sequence[int]) -> list[dict[str, Any]]:
+def seed_overlap_rows(
+    evaluation_seeds: Sequence[int], strategies: Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
     evaluated = tuple(sorted({int(seed) for seed in evaluation_seeds}))
     rows = []
-    for strategy in STRATEGY_ORDER:
+    for strategy in tuple(strategies or STRATEGY_ORDER):
         evidence = TRAINING_SEED_PROVENANCE[strategy]
         documented = set(int(seed) for seed in evidence["seeds"])
         overlap = tuple(seed for seed in evaluated if seed in documented)
@@ -749,18 +796,19 @@ def _load_matplotlib():
 def create_plots(
     output: Path, episodes: Sequence[dict[str, Any]],
     global_rows: Sequence[dict[str, Any]], scenario_rows: Sequence[dict[str, Any]],
-    scenario_order: Sequence[str],
+    scenario_order: Sequence[str], strategies: Sequence[str],
 ) -> None:
+    strategies = tuple(strategies)
     plt = _load_matplotlib()
     plot_dir = output / "figures"
     plot_dir.mkdir(parents=True, exist_ok=True)
-    by_strategy = {strategy: [row for row in episodes if row["strategy"] == strategy] for strategy in STRATEGY_ORDER}
+    by_strategy = {strategy: [row for row in episodes if row["strategy"] == strategy] for strategy in strategies}
     colors = [PLOT_COLORS[rows[0]["group"]] for rows in by_strategy.values()]
-    labels = [name.replace("_", "\n") for name in STRATEGY_ORDER]
+    labels = [name.replace("_", "\n") for name in strategies]
 
     fig, ax = plt.subplots(figsize=(12, 6.5))
     box = ax.boxplot(
-        [[row["restricted_survival_days"] for row in by_strategy[name]] for name in STRATEGY_ORDER],
+        [[row["restricted_survival_days"] for row in by_strategy[name]] for name in strategies],
         labels=labels, patch_artist=True, showmeans=True,
         meanprops={"marker": "o", "markerfacecolor": "white", "markeredgecolor": "black", "markersize": 4},
     )
@@ -779,12 +827,12 @@ def create_plots(
     scenarios = list(scenario_order)
     matrix = []
     lookup = {(row["strategy"], row["scenario"]): row for row in scenario_rows}
-    for strategy in STRATEGY_ORDER:
+    for strategy in strategies:
         matrix.append([lookup[(strategy, scenario)]["restricted_survival_mean"] for scenario in scenarios])
     fig, ax = plt.subplots(figsize=(10, 7))
     image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=168, aspect="auto")
     ax.set_xticks(range(len(scenarios)), [name.replace("_", "\n") for name in scenarios])
-    ax.set_yticks(range(len(STRATEGY_ORDER)), [name.replace("_", " ") for name in STRATEGY_ORDER])
+    ax.set_yticks(range(len(strategies)), [name.replace("_", " ") for name in strategies])
     for y, row in enumerate(matrix):
         for x, value in enumerate(row):
             ax.text(x, y, f"{value:.1f}", ha="center", va="center", color="white" if value > 100 else "black", fontsize=8)
@@ -797,7 +845,7 @@ def create_plots(
     global_lookup = {row["strategy"]: row for row in global_rows}
     def bar_plot(filename: str, values: Sequence[float], title: str, ylabel: str, log: bool = False) -> None:
         fig, ax = plt.subplots(figsize=(14, 6.5))
-        positions = list(range(len(STRATEGY_ORDER)))
+        positions = list(range(len(strategies)))
         ax.bar(positions, values, color=colors)
         ax.set_xticks(positions, labels)
         ax.set_title(title)
@@ -811,17 +859,17 @@ def create_plots(
 
     bar_plot(
         "censored_fraction.png",
-        [global_lookup[name]["censored_fraction"] for name in STRATEGY_ORDER],
+        [global_lookup[name]["censored_fraction"] for name in strategies],
         "Episodios que alcanzaron el horizonte", "Proporción censurada",
     )
     bar_plot(
         "computational_cost.png",
-        [global_lookup[name]["wall_seconds_mean"] for name in STRATEGY_ORDER],
+        [global_lookup[name]["wall_seconds_mean"] for name in strategies],
         "Costo computacional observado", "Segundos de pared por episodio (escala logarítmica)", True,
     )
     bar_plot(
         "pending_orders.png",
-        [global_lookup[name]["pending_orders_mean"] for name in STRATEGY_ORDER],
+        [global_lookup[name]["pending_orders_mean"] for name in strategies],
         "Órdenes pendientes al terminar", "Órdenes pendientes medias por episodio",
     )
 
@@ -835,25 +883,30 @@ def _fmt(value: Any, digits: int = 2) -> str:
 def report_markdown(
     combined: dict[str, Any], global_rows: Sequence[dict[str, Any]],
     scenario_rows: Sequence[dict[str, Any]], paired_rows: Sequence[dict[str, Any]],
+    ga_paired_rows: Sequence[dict[str, Any]],
     policy_rows: Sequence[dict[str, Any]], model_verification: Sequence[dict[str, Any]],
     backup_rows: Sequence[dict[str, Any]], seed_audit: Sequence[dict[str, Any]],
     audits: Sequence[RunAudit], pilot_run: Path | None,
 ) -> str:
     global_lookup = {row["strategy"]: row for row in global_rows}
+    strategies = tuple(combined["strategies"])
+    overlap_names = [row["strategy"] for row in seed_audit if row["assessment"] == "confirmed_overlap"]
+    evidence_version = "v2" if "agente_ga" in strategies else "v1"
     lines = [
         "# Evidencia de evaluación exploratoria a 168 días",
         "",
-        "Esta carpeta consolida dos corridas terminadas del simulador. No contiene nuevas simulaciones, entrenamiento ni modificaciones de políticas. La evaluación es exploratoria en simulación; no es una prueba final independiente ni una evaluación en Dwarf Fortress real.",
+        f"Esta carpeta consolida {len(audits)} corridas terminadas del simulador. No contiene nuevas simulaciones, entrenamiento ni modificaciones de políticas. La evaluación es exploratoria en simulación; no es una prueba final independiente ni una evaluación en Dwarf Fortress real.",
         "",
         "## Integridad",
         "",
         f"- Episodios válidos: **{len(combined['episodes'])} de {len(combined['episodes'])}**.",
-        f"- Bloques completos: **{combined['blocks']}**; cada bloque contiene las ocho políticas.",
+        f"- Bloques completos: **{combined['blocks']}**; cada bloque contiene {len(strategies)} políticas.",
         "- Duplicados por `job_id` o por política, escenario, semilla de entorno y semilla de política: **0**.",
         "- Todos los episodios tienen `status=complete`, parámetros sin cambios, manifiesto correcto y CSV/agregado coherente.",
         f"- Configuración científica equivalente entre corridas: **{'sí' if combined['configuration_equivalent'] else 'no'}**.",
+        f"- Versiones de evaluador, commit y entorno idénticas entre corridas: **{'sí' if combined['provenance_equivalent'] else 'no'}**; diferencias: {', '.join(combined['provenance_discrepancies']) or 'ninguna'}.",
         "",
-        "Las diferencias intencionales entre manifiestos son `run_id`, `manifest_id`, hora de creación, conjunto de estrategias, grupos y preflight específico. Los campos científicos, el evaluador, el simulador, el commit de trabajo y el host coinciden.",
+        "Las diferencias intencionales entre manifiestos incluyen `run_id`, `manifest_id`, hora de creación, conjunto de estrategias, grupos y preflight específico. Los campos científicos y el simulador coinciden; diferencias de evaluador, commit o host se registran por separado como procedencia.",
         "",
         "Discrepancia de dependencia: `policy_value` y `neural_guided_mcts` declaraban PyTorch 2.6.0, pero la corrida registró PyTorch 2.15.0+cpu. Sus episodios terminaron y sus parámetros permanecieron sin cambios, pero esta diferencia limita la reproducibilidad exacta respecto de la rama original. No se oculta ni se corrige en esta consolidación.",
         "",
@@ -863,7 +916,7 @@ def report_markdown(
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     contract_lookup = {row["strategy"]: row for row in policy_rows}
-    for strategy in STRATEGY_ORDER:
+    for strategy in strategies:
         row = global_lookup[strategy]
         contract = contract_lookup[strategy]
         lines.append(
@@ -884,7 +937,7 @@ def report_markdown(
     scenario_order = list(audits[0].manifest["experiment"]["scenarios"])
     scenario_lookup = {(row["scenario"], row["strategy"]): row for row in scenario_rows}
     for scenario in scenario_order:
-        for strategy in STRATEGY_ORDER:
+        for strategy in strategies:
             row = scenario_lookup[(scenario, strategy)]
             lines.append(
                 f"| `{scenario}` | `{strategy}` | {_fmt(row['restricted_survival_mean'])} | "
@@ -900,12 +953,35 @@ def report_markdown(
         "|---|---|---:|---:|---:|---:|---:|",
     ])
     for baseline in BASELINES:
-        for strategy in STRATEGY_ORDER:
+        for strategy in strategies:
             if strategy == baseline:
                 continue
             row = next(item for item in paired_rows if item["baseline"] == baseline and item["strategy"] == strategy and item["scope"] == "global")
             lines.append(
                 f"| `{baseline}` | `{strategy}` | {row['pairs']} | {row['wins']} | {row['ties']} | {row['losses']} | {_fmt(row['mean_difference_days'])} |"
+            )
+    if ga_paired_rows:
+        lines.extend([
+            "",
+            "### AgenteGA frente a cada estrategia",
+            "",
+            "La diferencia es `AgenteGA − comparador`; victoria y derrota se interpretan desde AgenteGA.",
+            "",
+            "| Comparador | Pares | Victorias GA | Empates | Derrotas GA | Diferencia media (días) |",
+            "|---|---:|---:|---:|---:|---:|",
+        ])
+        for comparator in strategies:
+            if comparator == "agente_ga":
+                continue
+            row = next(
+                item for item in ga_paired_rows
+                if item["baseline"] == comparator
+                and item["strategy"] == "agente_ga"
+                and item["scope"] == "global"
+            )
+            lines.append(
+                f"| `{comparator}` | {row['pairs']} | {row['wins']} | {row['ties']} | "
+                f"{row['losses']} | {_fmt(row['mean_difference_days'])} |"
             )
     lines.extend([
         "",
@@ -913,7 +989,7 @@ def report_markdown(
         "",
         "- **Portables:** WAIT, portable threshold, AdaptiveScore v1, red neuronal v3 controlada y PolicyValue. Consumen contratos portables, pero PolicyValue decide cada 7 días mientras las demás lo hacen cada día.",
         "- **Oráculos:** PureMCTS y NeuralGuidedMCTS clonan el estado interno y el RNG durante la búsqueda. No son transferibles como políticas observacionales al juego real.",
-        "- **Capacidades extendidas:** AgenteC observa estado interno más rico, dispone de 13 macroacciones y decide cada 2 días.",
+        "- **Capacidades extendidas:** AgenteC observa estado interno más rico, dispone de 13 macroacciones y decide cada 2 días. AgenteGA usa la observación completa, nueve tipos de orden, ráfagas de hasta seis acciones y cadencia de 1 día.",
         "",
         "Por estas diferencias, los resultados describen sistemas congelados completos. No aíslan el algoritmo ni justifican una clasificación definitiva. Comparar algoritmos bajo capacidades idénticas exigiría armonizar observaciones, acciones y cadencia y, probablemente, reentrenar; eso está fuera de esta evaluación.",
         "",
@@ -955,15 +1031,14 @@ def report_markdown(
         "```powershell",
         "$results = Join-Path $HOME 'ProyectosIA/dwarf_fortress_evaluacion_resultados'",
         "$models = Join-Path $HOME 'ProyectosIA/dwarf_fortress_evaluacion_modelos'",
-        "$backup = Join-Path $HOME 'ProyectosIA/respaldo_evaluacion_2026-12-06'",
-        "$output = Join-Path $PWD 'estudiantes/dwarf_fortress/evaluacion_comparativa/evidence/exploratory_168_v1_reproduced'",
+        *(["$backup = Join-Path $HOME 'ProyectosIA/respaldo_evaluacion_2026-12-06'"] if backup_rows else []),
+        f"$output = Join-Path $PWD 'estudiantes/dwarf_fortress/evaluacion_comparativa/evidence/exploratory_168_{evidence_version}_reproduced'",
         "$env:PYTHONDONTWRITEBYTECODE = '1'",
         "python -B estudiantes/dwarf_fortress/evaluacion_comparativa/consolidate_results.py `",
-        "  --run (Join-Path $results 'nocturno_168_disponibles_v1') `",
-        "  --run (Join-Path $results 'nocturno_168_alondra_v1') `",
+        *[f"  --run (Join-Path $results '{audit.path.name}') `" for audit in audits],
         "  --pilot-run (Join-Path $results 'piloto_84_disponibles_v1') `",
         "  --model-root $models `",
-        "  --backup-root $backup `",
+        *(["  --backup-root $backup `"] if backup_rows else []),
         "  --repo-root $PWD `",
         "  --output $output",
         "```",
@@ -973,7 +1048,7 @@ def report_markdown(
         "## Limitaciones",
         "",
         "- Evaluación exploratoria con 20 semillas y cuatro escenarios del simulador; no benchmark final ni réplica independiente.",
-        "- Las 20 semillas se solapan con el rango de entrenamiento 0–899 de AgenteC. Por ello, su resultado no es una evaluación independiente fuera de muestra.",
+        f"- Las 20 semillas se solapan con rangos de entrenamiento documentados de {', '.join(overlap_names)}. Sus resultados no son evaluaciones independientes fuera de muestra.",
         "- Para las demás políticas no se encontró solapamiento con las semillas documentadas, pero no puede descartarse exposición manual o en pilotos no registrados.",
         "- La censura al día 168 limita la interpretación del orden por supervivencia; las diferencias pareadas usan el valor restringido, no tiempos de muerte posteriores al horizonte.",
         "- La misma semilla alinea el bloque, pero políticas distintas pueden consumir el RNG en órdenes diferentes. Las comparaciones pareadas no garantizan trayectorias exógenas idénticas.",
@@ -1028,16 +1103,27 @@ def prepare_evidence(
     try:
         copy_evidence_inputs(staging, audits, pilot_run.resolve() if pilot_run else None)
         episodes = combined["episodes"]
+        strategies = tuple(combined["strategies"])
+        strategy_index = {name: index for index, name in enumerate(strategies)}
         public_rows = [episode_public_row(row) for row in episodes]
-        public_rows.sort(key=lambda row: (STRATEGY_ORDER.index(row["strategy"]), row["scenario"], row["environment_seed"], row["policy_seed"]))
+        public_rows.sort(key=lambda row: (strategy_index[row["strategy"]], row["scenario"], row["environment_seed"], row["policy_seed"]))
         global_rows = grouped_summaries(episodes, ("strategy", "group", "oracle", "decision_days"))
         scenario_rows = grouped_summaries(episodes, ("scenario", "strategy", "group", "oracle", "decision_days"))
         seed_rows = grouped_summaries(episodes, ("environment_seed", "strategy", "group", "oracle", "decision_days"))
-        paired_blocks, paired_summary = paired_tables(episodes)
-        policy_rows = policy_contract_rows([audit.manifest for audit in audits])
+        paired_blocks, paired_summary = paired_tables(episodes, strategies)
+        ga_paired_blocks: list[dict[str, Any]] = []
+        ga_paired_summary: list[dict[str, Any]] = []
+        if "agente_ga" in strategies:
+            comparators = tuple(name for name in strategies if name != "agente_ga")
+            ga_paired_blocks, ga_paired_summary = paired_tables(
+                episodes, strategies, baselines=comparators, targets=("agente_ga",),
+            )
+        policy_rows = policy_contract_rows([audit.manifest for audit in audits], strategies)
         source_rows = source_provenance_rows([audit.manifest for audit in audits], repo_root.resolve())
         models = model_rows([audit.manifest for audit in audits], model_root.resolve(), backup_root.resolve() if backup_root else None)
-        seed_audit = seed_overlap_rows(audits[0].manifest["experiment"]["environment_seeds"])
+        seed_audit = seed_overlap_rows(
+            audits[0].manifest["experiment"]["environment_seeds"], strategies,
+        )
         backup_rows = []
         if backup_root:
             backup_results = backup_root.resolve() / "dwarf_fortress_evaluacion_resultados"
@@ -1046,12 +1132,15 @@ def prepare_evidence(
             if pilot_run:
                 backup_rows.append(compare_tree(pilot_run.resolve(), backup_results / pilot_run.name))
 
-        write_csv(staging / "data" / "episodes_640.csv", public_rows)
+        write_csv(staging / "data" / f"episodes_{len(episodes)}.csv", public_rows)
         write_csv(staging / "tables" / "global_results.csv", global_rows, ("strategy", "group", "oracle", "decision_days", *SUMMARY_FIELDS))
         write_csv(staging / "tables" / "results_by_scenario.csv", scenario_rows, ("scenario", "strategy", "group", "oracle", "decision_days", *SUMMARY_FIELDS))
         write_csv(staging / "tables" / "results_by_seed.csv", seed_rows, ("environment_seed", "strategy", "group", "oracle", "decision_days", *SUMMARY_FIELDS))
         write_csv(staging / "tables" / "paired_blocks.csv", paired_blocks)
         write_csv(staging / "tables" / "paired_comparisons.csv", paired_summary)
+        if ga_paired_summary:
+            write_csv(staging / "tables" / "agente_ga_paired_blocks.csv", ga_paired_blocks)
+            write_csv(staging / "tables" / "agente_ga_paired_comparisons.csv", ga_paired_summary)
         write_csv(staging / "tables" / "configuration_equivalence.csv", combined["config_rows"])
         write_csv(staging / "tables" / "policy_contracts.csv", policy_rows)
         write_csv(staging / "tables" / "source_provenance.csv", source_rows)
@@ -1060,11 +1149,11 @@ def prepare_evidence(
         write_csv(staging / "tables" / "backup_verification.csv", backup_rows)
         create_plots(
             staging, episodes, global_rows, scenario_rows,
-            audits[0].manifest["experiment"]["scenarios"],
+            audits[0].manifest["experiment"]["scenarios"], strategies,
         )
 
         report = report_markdown(
-            combined, global_rows, scenario_rows, paired_summary, policy_rows,
+            combined, global_rows, scenario_rows, paired_summary, ga_paired_summary, policy_rows,
             models, backup_rows, seed_audit, audits, pilot_run,
         )
         (staging / "REPORT.md").write_text(report, encoding="utf-8")
@@ -1087,6 +1176,8 @@ def prepare_evidence(
             "strategies": list(combined["strategies"]),
             "configuration_equivalent": combined["configuration_equivalent"],
             "configuration_discrepancies": combined["configuration_discrepancies"],
+            "provenance_equivalent": combined["provenance_equivalent"],
+            "provenance_discrepancies": combined["provenance_discrepancies"],
             "uncertainty_intervals": "not_calculated",
             "paired_unit": ["scenario", "environment_seed", "policy_seed"],
         }

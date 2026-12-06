@@ -282,6 +282,9 @@ def build_policy(job: dict, environment):
     if name == "agente_c":
         from rl.agente_c import AgenteC
         return AgenteC()
+    if name == "agente_ga":
+        from ga.agente_ga import AgenteGA
+        return AgenteGA()
     if name == "pure_mcts":
         from strategies.mcts.policy import PureMCTSPolicy
         return PureMCTSPolicy(
@@ -318,6 +321,8 @@ def parameter_fingerprint(policy) -> str:
     payload: dict[str, Any] = {"class": f"{type(policy).__module__}.{type(policy).__name__}"}
     if hasattr(policy, "parameters"):
         payload["parameters"] = _jsonable(policy.parameters)
+    if hasattr(policy, "g"):
+        payload["genome"] = _jsonable(policy.g)
     for name in (
         "simulations", "depth", "seed", "exploration", "max_pending_per_kind",
         "max_pending_total", "estimate_ttl_decisions",

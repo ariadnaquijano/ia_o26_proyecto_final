@@ -8,8 +8,8 @@ de `d0894fc` y la interfaz portable de `a4aa7f5`.
 ## Integridad experimental
 
 - Por omisión cada estrategia conserva su frecuencia original: 1 día para
-  WAIT, threshold, heurística y MLP; 2 para Agente C; 7 para UCT, policy–value y
-  PUCT.
+  WAIT, threshold, heurística, MLP y Agente GA; 2 para Agente C; 7 para UCT,
+  policy–value y PUCT.
 - Un `--decision-days` común exige
   `--acknowledge-frequency-override` y queda registrado como otro experimento.
 - `common-capabilities` sólo admite políticas portables; sigue siendo una
@@ -81,3 +81,7 @@ configuración declarada, aunque sus cadencias y capacidades difieran. No es una
 comparación pura de algoritmos. Una comparación algorítmica bajo capacidades
 idénticas requeriría reentrenar las políticas, operación fuera del alcance de
 este evaluador.
+
+La integración y los comandos específicos para Agente GA están documentados en
+`GA_INTEGRATION.md`. Se clasifica como capacidad extendida: recibe la observación
+completa y puede emitir ráfagas de hasta seis órdenes por decisión.

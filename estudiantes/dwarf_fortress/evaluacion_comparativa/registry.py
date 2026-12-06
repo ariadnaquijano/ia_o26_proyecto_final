@@ -44,6 +44,7 @@ PORTABLE_COMMIT = "a4aa7f5e821ea51bb59ce3757c8fa5faac2bef0a"
 HEURISTIC_COMMIT = "ae235379f39138b18daec125176b26974f6e3e14"
 NEURAL_COMMIT = "82ad66dea7da1375ea5efb98cb23f3ff24bd7a31"
 Q_COMMIT = "4f3a7e6caaf040ea50a18f45a99f80c8868dce29"
+GA_COMMIT = "39322ceef9bc108a66dd5417ef47a1b78a831298"
 MCTS_COMMIT = "c9435230e868b2aced012edc3af7b518266c7a52"
 POLICY_VALUE_COMMIT = "3b03b1104d5a8cdc5053d0406d940f65875c4ee2"
 PUCT_COMMIT = "5297e4042ebac71d4c3d5268894ddc967ae146d5"
@@ -124,6 +125,15 @@ STRATEGIES = {
         "observación completa del simulador: stocks accesibles, parcelas, semillas y dificultad",
         "13 macroacciones; una acción por decisión", 2,
         "Q-learning en combined_scarcity/hard, 3360 días, enemigos desactivados.",
+    ),
+    "agente_ga": StrategySpec(
+        "agente_ga", "extended", "ga.agente_ga:AgenteGA",
+        "origin/main", GA_COMMIT,
+        (SourceFile("estudiantes/dwarf_fortress/ga/agente_ga.py", GA_COMMIT),),
+        "observación completa: tiempo, población, inventario, almacenamiento, infraestructura, producción y entorno",
+        "WAIT o ráfaga de hasta 6 entre BREW, MAKE_BARREL, GATHER_FOOD, EXPAND_FARM, BUILD_STILL, MINE_STONE, GATHER_WOOD, BUILD_CARPENTER y BUILD_STORAGE",
+        1,
+        "Genoma congelado evolucionado en combined_scarcity/hard, 3360 días, enemigos desactivados; semillas de entrenamiento 0-899.",
     ),
     "pure_mcts": StrategySpec(
         "pure_mcts", "oracle", "strategies.mcts.policy:PureMCTSPolicy",

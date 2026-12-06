@@ -127,6 +127,44 @@ class ConsolidationTests(unittest.TestCase):
             self.assertFalse(combined["configuration_equivalent"])
             self.assertIn("experiment.search_simulations", combined["configuration_discrepancies"])
 
+    def test_validate_combined_accepts_incremental_ninth_strategy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            run_a = make_run(root, "a", [(name, "portable", False) for name in (
+                "wait", "portable_threshold", "adaptive_score_v1", "neural_v3_controlled")], [1])
+            run_b = make_run(root, "b", [
+                ("policy_value", "portable", False), ("pure_mcts", "oracle", True),
+                ("neural_guided_mcts", "oracle", True), ("agente_c", "extended", False),
+            ], [1])
+            run_c = make_run(root, "c", [("agente_ga", "extended", False)], [1])
+            manifest_c = json.loads((run_c / "manifest.json").read_text(encoding="utf-8"))
+            manifest_c["evaluator_source_sha256"] = "new-evaluator"
+            manifest_c["repository"]["head"] = "new-head"
+            write_json(run_c / "manifest.json", manifest_c)
+            combined = validate_combined((
+                validate_run(run_a), validate_run(run_b), validate_run(run_c),
+            ))
+            self.assertEqual(len(combined["episodes"]), 9)
+            self.assertEqual(combined["strategies"][-1], "agente_ga")
+            self.assertTrue(combined["configuration_equivalent"])
+            self.assertFalse(combined["provenance_equivalent"])
+            self.assertEqual(
+                set(combined["provenance_discrepancies"]),
+                {"evaluator_source_sha256", "repository.head"},
+            )
+
+    def test_validate_combined_rejects_missing_historical_strategy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            strategies = [
+                (name, "portable", False)
+                for name in STRATEGY_ORDER_FOR_TEST if name != "agente_c"
+            ]
+            run_a = make_run(root, "missing-a", strategies[:4], [1])
+            run_b = make_run(root, "missing-b", strategies[4:], [1])
+            with self.assertRaisesRegex(ValidationError, "faltan políticas"):
+                validate_combined((validate_run(run_a), validate_run(run_b)))
+
     def test_paired_tables_counts_wins_ties_losses(self):
         rows = []
         for seed, wait_value, threshold_value in ((1, 10, 12), (2, 12, 12), (3, 14, 12)):
@@ -145,11 +183,19 @@ class ConsolidationTests(unittest.TestCase):
         _, summaries = paired_tables(rows)
         result = next(row for row in summaries if row["baseline"] == "wait" and row["strategy"] == "portable_threshold" and row["scope"] == "global")
         self.assertEqual((result["wins"], result["ties"], result["losses"]), (1, 1, 1))
+        _, focused = paired_tables(
+            rows, baselines=("wait",), targets=("portable_threshold",),
+        )
+        self.assertEqual(
+            [(row["baseline"], row["strategy"]) for row in focused if row["scope"] == "global"],
+            [("wait", "portable_threshold")],
+        )
 
     def test_seed_overlap_audit_flags_agente_c(self):
         rows = {row["strategy"]: row for row in seed_overlap_rows([42, 211, 313])}
         self.assertEqual(rows["agente_c"]["documented_overlap_seeds"], "42 211 313")
         self.assertEqual(rows["agente_c"]["assessment"], "confirmed_overlap")
+        self.assertEqual(rows["agente_ga"]["documented_overlap_seeds"], "42 211 313")
         self.assertEqual(rows["neural_v3_controlled"]["documented_overlap_count"], 0)
 
 

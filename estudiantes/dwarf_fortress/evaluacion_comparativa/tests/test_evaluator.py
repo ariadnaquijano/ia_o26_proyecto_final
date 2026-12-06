@@ -14,6 +14,7 @@ from evaluacion_comparativa.runner import (
     validate_seeds,
 )
 from strategies.heuristic.policy import AdaptiveScorePolicy
+from ga.agente_ga import AgenteGA, GENOMA, MAX_ORDENES
 
 
 class EvaluatorTests(unittest.TestCase):
@@ -21,13 +22,38 @@ class EvaluatorTests(unittest.TestCase):
         self.assertEqual(set(STRATEGIES), {
             "wait", "portable_threshold", "adaptive_score_v1",
             "neural_v3_controlled", "agente_c", "pure_mcts",
-            "policy_value", "neural_guided_mcts",
+            "policy_value", "neural_guided_mcts", "agente_ga",
         })
         self.assertEqual(STRATEGIES["adaptive_score_v1"].group, "portable")
         self.assertEqual(STRATEGIES["pure_mcts"].group, "oracle")
         self.assertEqual(STRATEGIES["agente_c"].group, "extended")
         self.assertEqual(STRATEGIES["agente_c"].native_decision_days, 2)
+        self.assertEqual(STRATEGIES["agente_ga"].group, "extended")
+        self.assertEqual(STRATEGIES["agente_ga"].native_decision_days, 1)
         self.assertEqual(STRATEGIES["pure_mcts"].native_decision_days, 7)
+
+    def test_agente_ga_genome_is_fingerprinted_and_burst_is_bounded(self):
+        from dwarf_sim import SurvivalSimulator, make_config
+
+        config = make_config(
+            "combined_scarcity", years=0.02, seed=42,
+            decision_days=1, difficulty="normal", enemies="off",
+        )
+        simulator = SurvivalSimulator(config)
+        observation, _ = simulator.reset(seed=42)
+        policy = AgenteGA()
+        policy.reset(observation, config)
+        before = parameter_fingerprint(policy)
+        action = policy.act(observation)
+        self.assertTrue(isinstance(action, dict) or isinstance(action, list))
+        if isinstance(action, list):
+            self.assertLessEqual(len(action), MAX_ORDENES)
+            self.assertTrue(all(isinstance(item, dict) for item in action))
+        simulator.step(action)
+        self.assertEqual(before, parameter_fingerprint(policy))
+        policy.g["brew_disparo"] += 1
+        self.assertNotEqual(before, parameter_fingerprint(policy))
+        self.assertEqual(GENOMA["ritmo"], 1)
 
     def test_reserved_final_seeds_are_rejected(self):
         validate_seeds([42, 211])
@@ -98,7 +124,7 @@ class EvaluatorTests(unittest.TestCase):
             dir=Path(__file__).resolve().parents[2]
         ) as directory:
             result = run_preflight(
-                ["wait", "portable_threshold", "adaptive_score_v1", "agente_c", "pure_mcts"],
+                ["wait", "portable_threshold", "adaptive_score_v1", "agente_c", "agente_ga", "pure_mcts"],
                 Path(directory),
             )
             self.assertTrue(all(row["runnable"] for row in result["strategies"].values()))
