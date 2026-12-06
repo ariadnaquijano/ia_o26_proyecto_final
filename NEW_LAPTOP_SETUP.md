@@ -16,7 +16,16 @@ Set-Location .\estudiantes\dwarf_fortress\simulator
 Set-Location ..\..\..
 ```
 
-The simulator itself needs only the standard library. The model checkpoints and MCTS demonstration JSONL files are in `estudiantes/dwarf_fortress/artifacts/`; check them against `artifacts/SHA256SUMS.txt`. If restoring the complete local research ZIP, extract it to a configurable location and set `$env:DWARF_RESEARCH_ARTIFACTS` to that directory. The ZIP contains manifests, progress metadata and per-seed evaluations that are not in GitHub. See `MIGRATION_STATUS.md` for its hash and transfer status.
+The simulator itself needs only the standard library. The model checkpoints and MCTS demonstration JSONL files are in `estudiantes/dwarf_fortress/artifacts/`; check them against `artifacts/SHA256SUMS.txt`. The complete local research ZIP contains manifests, progress metadata and per-seed evaluations that are not in GitHub. After manually transferring that ZIP to the new laptop, restore it with:
+
+```powershell
+$BackupZip = 'D:\Transfer\dwarf_research_artifacts.zip' # change to transferred file
+Get-FileHash -Algorithm SHA256 -LiteralPath $BackupZip
+$env:DWARF_RESEARCH_ARTIFACTS = (Join-Path $HOME 'dwarf_research_artifacts')
+Expand-Archive -LiteralPath $BackupZip -DestinationPath $env:DWARF_RESEARCH_ARTIFACTS
+```
+
+Compare the ZIP hash with `MIGRATION_STATUS.md`. Its archive has a top-level `dwarf_research_artifacts` folder; use that child directory if a script expects the demonstrations directly. Ariadna's separate supervised neural model and normalization file were not found on this laptop. If obtained from the teammate, place them under `estudiantes/dwarf_fortress/modelos/neural_network/` as `mlp_v1.pt` and `normalization_v1.json`, then load `neural_network.policy.NeuralNetworkPolicy`.
 
 From the repository root, load the three primary strategies without running an experiment:
 

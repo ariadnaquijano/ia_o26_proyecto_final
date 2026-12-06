@@ -1,13 +1,14 @@
 # Migration status — 2026-12-05
 
-**State:** consolidation branch prepared; final team `main` SHA and PR merge verification pending. Check the latest `main` with `git ls-remote origin refs/heads/main` after the merge. Starting team `main`: `c9cc009`.
+**State:** PR #11 merged into the team's `main`. The verified consolidation merge commit is `b485b01fa96b7c5476589fc81684923c76680f98` (starting main: `c9cc009`). This status correction itself creates a later main commit, so obtain the current final main SHA with `git ls-remote origin refs/heads/main`; a file cannot contain the SHA of its own commit.
 
 ## Git preservation
 
 - First verified GitHub backup: `research/recovery-hardening` at `17c08c18a351a39cac3647cb9347725694415076`.
 - Consolidation branch: `migration/consolidate-2026-12-05`, created from `origin/main` at `c9cc009`.
 - Branches incorporated by ancestry: `ariadna/heuristica`, `ariadna/red-neuronal`, `research/alphazero-foundation`, `research/mcts-pure`, `research/policy-value-net`, `research/neural-guided-mcts`, `research/recovery-hardening`.
-- PRs #8, #9 and #10 were already merged into `research/alphazero-foundation`; #5 is still an independent PR against `main`. The current consolidation contains the foundation and the work in #5 via ancestry, without replaying duplicate commits.
+- PRs #8, #9 and #10 were already merged into `research/alphazero-foundation`; PR #11 merged the consolidation into team `main` at `b485b01`. PR #5 remains open and draft; its foundation work is included through ancestry, without replaying duplicate commits.
+- Other origin branches retained: `ariadna/bitacora`, `ariadna/integracion-pruebas`, `ariadna/pruebas`, `chore/clean-workflow-foundation`, `chore/reconcile-course-layout`, `feat/portable-policy-contract`, `feat/read-only-calibration`, `integracion/proyecto-original`, plus the incorporated branches listed above. No branch was deleted.
 - No `integration/real-dwarf-three-strategies` branch appeared in local branches, worktrees, reflogs or fetched `origin` refs. Existing read-only DFHack adapter and diagnostics are in the consolidation.
 - Existing worktrees and source branches remain in place. No resets, force pushes or cleaning were used.
 
@@ -35,6 +36,7 @@ No separate RL Q-table pickle or supervised neural-network checkpoint was found 
 - `test_portable.py`: 4 tests passed in 0.054 seconds.
 - PyTorch checkpoint loading and Ariadna's supervised neural import could not run in the existing virtual environment: PyTorch is absent or incomplete and NumPy is absent. No dependency installation, training, game launch or long simulation was attempted.
 - A read-only live DFHack connection was not run because this is a migration, not a game session.
+- Independent clean checkout of merged remote `main` at `b485b01`: required source and checkpoint paths present; 108 artifact hashes verified; simulator, MCTS, policy–value, neural MCTS, heuristic, RL Agent C and read-only adapter imported; simulator reset passed; 4 portable unit tests passed.
 
 ## New laptop work
 
