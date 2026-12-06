@@ -1,6 +1,6 @@
 # Migration status — 2026-12-05
 
-**State:** PR #11 merged into the team's `main`. The verified consolidation merge commit is `b485b01fa96b7c5476589fc81684923c76680f98` (starting main: `c9cc009`). This status correction itself creates a later main commit, so obtain the current final main SHA with `git ls-remote origin refs/heads/main`; a file cannot contain the SHA of its own commit.
+**State:** PR #11 merged into the team's `main` at `b485b01fa96b7c5476589fc81684923c76680f98`; PR #12 merged the status follow-up at `35d10a29c1ba5b38bcb80acf189ffdfe552d42f9` (starting main: `c9cc009`). This final audit correction itself creates a later main commit, so obtain the current final main SHA with `git ls-remote origin refs/heads/main`; a file cannot contain the SHA of its own commit.
 
 ## Git preservation
 
@@ -9,6 +9,7 @@
 - Branches incorporated by ancestry: `ariadna/heuristica`, `ariadna/red-neuronal`, `research/alphazero-foundation`, `research/mcts-pure`, `research/policy-value-net`, `research/neural-guided-mcts`, `research/recovery-hardening`.
 - PRs #8, #9 and #10 were already merged into `research/alphazero-foundation`; PR #11 merged the consolidation into team `main` at `b485b01`. PR #5 remains open and draft; its foundation work is included through ancestry, without replaying duplicate commits.
 - Other origin branches retained: `ariadna/bitacora`, `ariadna/integracion-pruebas`, `ariadna/pruebas`, `chore/clean-workflow-foundation`, `chore/reconcile-course-layout`, `feat/portable-policy-contract`, `feat/read-only-calibration`, `integracion/proyecto-original`, plus the incorporated branches listed above. No branch was deleted.
+- Exact older local feature commits were additionally pushed as `migration/local-portable-policy-contract` (`d603684`) and `migration/local-read-only-calibration` (`fc68f71`). The audit `git log --branches --not --remotes` then returned no commits.
 - No `integration/real-dwarf-three-strategies` branch appeared in local branches, worktrees, reflogs or fetched `origin` refs. Existing read-only DFHack adapter and diagnostics are in the consolidation.
 - Existing worktrees and source branches remain in place. No resets, force pushes or cleaning were used.
 
