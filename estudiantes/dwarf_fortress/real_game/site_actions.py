@@ -125,6 +125,6 @@ class SiteActions:
         for xyz in positions:
             cli.require_paused_copy(expected_save)
             cli.call("quickfort", "run", name, "--cursor", ",".join(map(str, xyz)))
-        return {"requested": action, "submitted": True, "completed": False,
+        return {"requested": action, "accepted": True, "submitted": True, "completed": False,
                 "execution": "quickfort_designation", "blueprint": name,
                 "positions": positions, "semantics": "designations_not_completed_jobs"}
