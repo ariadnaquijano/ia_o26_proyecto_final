@@ -335,6 +335,14 @@ def baseline_deaths(original_ids, snapshot):
                                          if i not in current and statuses.get(i) is not False)}
 
 
+def _write_trial(path, record):
+    """Atomically checkpoint each result in case Windows or DFHack freezes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
 def run(args):
     if args.steps < 1 or args.steps > 12:
         raise ValueError("1..12 steps per supervised invocation")
@@ -346,6 +354,12 @@ def run(args):
         raise RuntimeError("Refusing to execute an approximate policy without explicit consent")
     if args.execute and args.advance_ticks > 10000:
         raise RuntimeError("Requested advancement exceeds verified per-step script limit")
+    if args.advance_ticks and not args.execute:
+        raise ValueError("--advance-ticks requires --execute")
+    path = Path(args.out)
+    # Fail before any game mutation, not after submitting orders.
+    if path.exists() or path.with_suffix(path.suffix + ".tmp").exists():
+        raise FileExistsError("Use a new output path; previous evidence exists: " + str(path))
     cli = DFHack(args.df_root)
     status = cli.status()
     if status["paused"] is not True:
@@ -374,6 +388,13 @@ def run(args):
     policy.reset(features, {"decision_days": POLICY_DAYS[args.policy]})
     results = []
     unsafe = False
+    record = {"schema": "real_game_trial_v1",
+              "captured_at": datetime.now(timezone.utc).isoformat(),
+              "source": "real_dwarf_fortress_dfhack", "experimental": True,
+              "verified_real_survival": False, "policy": args.policy,
+              "execute": args.execute, "save": status["save"],
+              "results": results, "unsafe_abort": False, "status": "in_progress"}
+    _write_trial(path, record)
     try:
         for step in range(args.steps):
             pre = cli.status()
@@ -401,17 +422,27 @@ def run(args):
                      "mode": "execute" if args.execute else "preview",
                      "baseline_ids": original_ids, "snapshot_deaths": baseline_deaths(original_ids, snapshot),
                      "before_orders": snapshot.get("orders"),
-                     "before_inventory": inventory_summary(snapshot)}
+                     "before_inventory": inventory_summary(snapshot),
+                     "status": "pending_submission" if args.execute else "preview_only"}
+            results.append(entry)
+            _write_trial(path, record)
             if args.execute:
                 if unsupported:
                     entry["status"] = "blocked_unsupported_action"
-                    results.append(entry)
+                    _write_trial(path, record)
                     break
+                entry["status"] = "submitting_unconfirmed"
+                _write_trial(path, record)
                 entry["submissions"] = cli.submit_batch(requested, args.expected_save,
                                                          site_actions=site_actions)
                 entry["status"] = "submitted_not_verified_completed"
+                _write_trial(path, record)
                 if args.advance_ticks:
+                    entry["status"] = "advancing_unconfirmed"
+                    _write_trial(path, record)
                     entry["advance"] = cli.advance(args.expected_save, args.advance_ticks, args.wall_timeout)
+                    entry["status"] = "advanced_snapshot_pending"
+                    _write_trial(path, record)
                 after = cli.snapshot()
                 entry["after_time"] = [after["year"], after["year_tick"]]
                 entry["after_deaths"] = baseline_deaths(original_ids, after)
@@ -422,12 +453,13 @@ def run(args):
                 next_portable = real_supported_actions(from_real_snapshot(after), after_facilities)
                 next_features = (extended_observation(after, cli.facilities(), baseline_clock)
                                  if args.policy == "ga" else next_portable)
-                policy.observe_transition(features, requested if len(requested) > 1 else requested[0],
-                                          0, next_features, False, False,
-                                          {"action_results": entry["submissions"]})
-            else:
-                entry["status"] = "preview_only"
-            results.append(entry)
+                callback = getattr(policy, "observe_transition", None)
+                if callable(callback):
+                    callback(features, requested if len(requested) > 1 else requested[0],
+                             0, next_features, False, False,
+                             {"action_results": entry["submissions"]})
+                entry["status"] = "observed_after_submission_not_verified_completed"
+            _write_trial(path, record)
             if unsupported:
                 break
     except Exception as exc:
@@ -435,19 +467,10 @@ def run(args):
         results.append({"error": str(exc), "status": "aborted"})
         raise
     finally:
-        record = {"schema": "real_game_trial_v1", "captured_at": datetime.now(timezone.utc).isoformat(),
-                  "source": "real_dwarf_fortress_dfhack", "experimental": True,
-                  "verified_real_survival": False, "policy": args.policy,
-                  "execute": args.execute, "save": status["save"],
-                  "results": results, "unsafe_abort": unsafe}
-        path = Path(args.out)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists():
-            raise FileExistsError("Refusing to overwrite trial log " + str(path))
-        tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n",
-                       encoding="utf-8")
-        tmp.replace(path)
+        record["unsafe_abort"] = unsafe
+        record["status"] = "aborted" if unsafe else "finished"
+        record["finished_at"] = datetime.now(timezone.utc).isoformat()
+        _write_trial(path, record)
         print(json.dumps({"report": str(path), "decisions": len(results),
                           "unsafe_abort": unsafe}, indent=2))
 
