@@ -21,6 +21,7 @@ sys.path.insert(0, str(TEAM))
 sys.path.insert(0, str(TEAM / "simulator"))
 from dwarf_sim.real_probe import probe_game  # noqa: E402
 from dwarf_sim.portable import from_real_snapshot  # noqa: E402
+from real_game.site_actions import SiteActions  # noqa: E402
 
 TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = 403200
@@ -113,7 +114,7 @@ class DFHack:
             raise RuntimeError("Wrong save or fortress is not paused")
         return x
 
-    def submit(self, action, expected_save):
+    def submit(self, action, expected_save, site_actions=None):
         self.require_paused_copy(expected_save)
         action = normalized_actions(action)
         if len(action) != 1:
@@ -122,6 +123,10 @@ class DFHack:
         typ, qty = a["type"], a["quantity"]
         if typ == "WAIT":
             return {"requested": a, "accepted": True, "submitted": False, "reason": "WAIT"}
+        if typ not in IMPLEMENTED:
+            if site_actions is None:
+                raise NotImplementedError("Real action not configured: " + typ)
+            return site_actions.execute(self, a, expected_save)
         if typ == "BREW":
             # Verified reaction identifier from team's local DFHack evidence.
             self.call("lua", 'dfhack.run_script("workorder","CustomReaction","BREW_DRINK_FROM_PLANT",' + str(qty) + ')')
@@ -133,9 +138,14 @@ class DFHack:
         return {"requested": a, "accepted": True, "submitted": True, "completed": False,
                 "reason": "workorder_invoked_not_job_completed"}
 
-    def submit_batch(self, actions, expected_save):
+    def submit_batch(self, actions, expected_save, site_actions=None):
         xs = normalized_actions(actions)
-        unsupported = sorted({a["type"] for a in xs if a["type"] not in IMPLEMENTED})
+        counts = {}
+        for a in xs:
+            counts[a["type"]] = counts.get(a["type"], 0) + a["quantity"]
+        unsupported = sorted({kind for kind, qty in counts.items()
+            if kind not in IMPLEMENTED and
+            (site_actions is None or not site_actions.supported(kind, qty))})
         if unsupported:
             raise NotImplementedError("Real actions not implemented: " + ", ".join(unsupported))
         # Prevalidate entire burst before executing any action; no silent dropping.
@@ -143,7 +153,7 @@ class DFHack:
             raise ValueError("Max six actions per decision")
         result = []
         for a in xs:
-            result.append(self.submit(a, expected_save))
+            result.append(self.submit(a, expected_save, site_actions=site_actions))
         return result
 
     def advance(self, expected_save, ticks, wall_seconds):
@@ -332,6 +342,13 @@ def run(args):
         raise RuntimeError("Fortress must be paused at start")
     if args.expected_save and status["save"] != args.expected_save:
         raise RuntimeError("Loaded save does not match --expected-save")
+    site_actions = None
+    if getattr(args, "site_plan", None):
+        if not args.execute or not args.allow_approximation or not args.expected_save:
+            raise RuntimeError("Site actions require --execute, --allow-approximation, and --expected-save")
+        if not getattr(args, "site_ledger", None):
+            raise RuntimeError("Supply --site-ledger to avoid repeating designations after a crash")
+        site_actions = SiteActions(args.site_plan, args.expected_save, cli.root, args.site_ledger)
     snapshot = cli.snapshot()
     facilities = cli.facilities() if args.policy == "ga" else {}
     baseline_clock = status["year"] * TICKS_PER_YEAR + status["tick"]
@@ -363,7 +380,12 @@ def run(args):
             if args.policy == "mcts":
                 policy.environment = surrogate_simulator(obs)
             requested = normalized_actions(policy.act(features))
-            unsupported = sorted({x["type"] for x in requested if x["type"] not in IMPLEMENTED})
+            pending_types = {}
+            for act in requested:
+                pending_types[act["type"]] = pending_types.get(act["type"], 0) + act["quantity"]
+            unsupported = sorted({kind for kind, qty in pending_types.items()
+                if kind not in IMPLEMENTED and
+                (site_actions is None or not site_actions.supported(kind, qty))})
             entry = {"step": step, "save": pre["save"], "time": [pre["year"], pre["tick"]],
                      "policy": args.policy, "model_type": model_type,
                      "requested": requested, "unsupported": unsupported,
@@ -376,7 +398,8 @@ def run(args):
                     entry["status"] = "blocked_unsupported_action"
                     results.append(entry)
                     break
-                entry["submissions"] = cli.submit_batch(requested, args.expected_save)
+                entry["submissions"] = cli.submit_batch(requested, args.expected_save,
+                                                         site_actions=site_actions)
                 entry["status"] = "submitted_not_verified_completed"
                 if args.advance_ticks:
                     entry["advance"] = cli.advance(args.expected_save, args.advance_ticks, args.wall_timeout)
@@ -432,6 +455,8 @@ def main(argv=None):
     ap.add_argument("--allow-approximation", action="store_true",
                     help="Explicitly permit GA projection or model-based MCTS")
     ap.add_argument("--checkpoint", help="Optional policy_value checkpoint")
+    ap.add_argument("--site-plan", help="Operator-approved site action plan JSON (GA)")
+    ap.add_argument("--site-ledger", help="Durable cursor ledger, new file after each save reset")
     ap.add_argument("--steps", type=int, default=1)
     ap.add_argument("--advance-ticks", type=int, default=0)
     ap.add_argument("--wall-timeout", type=int, default=60)
