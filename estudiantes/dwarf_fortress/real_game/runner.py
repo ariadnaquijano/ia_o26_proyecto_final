@@ -177,14 +177,15 @@ class DFHack:
                 raise RuntimeError("Bounded advancement failed: " + (p.stdout + p.stderr)[-800:])
             return p.stdout.strip()
         finally:
-            # Best effort: also verify the internal scheduled pause watchdog.
-            try:
-                x = self.status()
-                if x["save"] == expected_save and not x["paused"]:
-                    self.call("lua", "dfhack.world.SetPauseState(true)", timeout=10)
-            except Exception:
-                # Callers MUST treat failed advancement as unsafe and stop.
-                pass
+            # Failure to verify the pause is an explicit unsafe abort. Never
+            # silently continue if the game may still be running.
+            x = self.status()
+            if x["save"] != expected_save:
+                raise RuntimeError("Save switched during bounded advancement")
+            if not x["paused"]:
+                self.call("lua", "dfhack.world.SetPauseState(true)", timeout=10)
+                if not self.status()["paused"]:
+                    raise RuntimeError("Unable to verify game pause after advancement")
 
 
 def normalized_actions(actions):
@@ -309,6 +310,15 @@ def select_policy(name, obs, snapshot, facilities, baseline_clock, checkpoint, m
     raise ValueError(name)
 
 
+def real_supported_actions(observation, facilities):
+    """Do not advertise production when its real workshop is missing."""
+    actions = observation["supported_actions"]
+    actions["WAIT"] = True
+    actions["BREW"] = int(facilities.get("still", 0)) > 0
+    actions["MAKE_BARREL"] = int(facilities.get("carpenter", 0)) > 0
+    return observation
+
+
 def inventory_summary(snapshot):
     totals = {}
     for item in snapshot.get("items", []):
@@ -350,17 +360,17 @@ def run(args):
             raise RuntimeError("Supply --site-ledger to avoid repeating designations after a crash")
         site_actions = SiteActions(args.site_plan, args.expected_save, cli.root, args.site_ledger)
     snapshot = cli.snapshot()
-    facilities = cli.facilities() if args.policy == "ga" else {}
+    facilities = cli.facilities()
     baseline_clock = status["year"] * TICKS_PER_YEAR + status["tick"]
     original_ids = [u["id"] for u in snapshot["citizens"]]
-    obs = from_real_snapshot(snapshot)
+    obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
     policy, features, model_type = select_policy(
         args.policy, obs, snapshot, facilities, baseline_clock,
         args.checkpoint, args.mcts_simulations, args.allow_approximation)
     if model_type == "original_portable":
-        # This runner knows how to issue real workorders, but the original
-        # read-only adapter must remain unchanged.
-        features["supported_actions"].update(WAIT=True, BREW=True, MAKE_BARREL=True)
+        # Advertise only verified workshop availability. Do not mutate the
+        # canonical read-only portable adapter module.
+        features = real_supported_actions(features, facilities)
     policy.reset(features, {"decision_days": POLICY_DAYS[args.policy]})
     results = []
     unsafe = False
@@ -370,13 +380,12 @@ def run(args):
             if pre["save"] != status["save"] or not pre["paused"]:
                 raise RuntimeError("Fortress changed or is unpaused")
             snapshot = cli.snapshot()
-            obs = from_real_snapshot(snapshot)
-            facilities = cli.facilities() if args.policy == "ga" else {}
+            facilities = cli.facilities()
+            obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
             if args.policy == "ga":
                 features = extended_observation(snapshot, facilities, baseline_clock)
             else:
                 features = obs
-                features["supported_actions"].update(WAIT=True, BREW=True, MAKE_BARREL=True)
             if args.policy == "mcts":
                 policy.environment = surrogate_simulator(obs)
             requested = normalized_actions(policy.act(features))
@@ -409,8 +418,8 @@ def run(args):
                 entry["after_orders"] = after.get("orders")
                 entry["after_inventory"] = inventory_summary(after)
                 entry["verification_note"] = "Only workorder invocation verified; job start/completion unverified"
-                next_portable = from_real_snapshot(after)
-                next_portable["supported_actions"].update(WAIT=True, BREW=True, MAKE_BARREL=True)
+                after_facilities = cli.facilities()
+                next_portable = real_supported_actions(from_real_snapshot(after), after_facilities)
                 next_features = (extended_observation(after, cli.facilities(), baseline_clock)
                                  if args.policy == "ga" else next_portable)
                 policy.observe_transition(features, requested if len(requested) > 1 else requested[0],
