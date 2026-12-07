@@ -374,6 +374,9 @@ def run(args):
             raise RuntimeError("Supply --site-ledger to avoid repeating designations after a crash")
         site_actions = SiteActions(args.site_plan, args.expected_save, cli.root, args.site_ledger)
     snapshot = cli.snapshot()
+    if not snapshot.get("world_folder"):
+        raise RuntimeError("Real-game probe did not identify loaded world folder")
+    baseline_world = snapshot["world_folder"]
     facilities = cli.facilities()
     baseline_clock = status["year"] * TICKS_PER_YEAR + status["tick"]
     original_ids = [u["id"] for u in snapshot["citizens"]]
@@ -393,6 +396,8 @@ def run(args):
               "source": "real_dwarf_fortress_dfhack", "experimental": True,
               "verified_real_survival": False, "policy": args.policy,
               "execute": args.execute, "save": status["save"],
+              "world_folder": baseline_world,
+              "embark_selection": "manual_before_fortress_mode",
               "results": results, "unsafe_abort": False, "status": "in_progress"}
     _write_trial(path, record)
     try:
@@ -401,6 +406,8 @@ def run(args):
             if pre["save"] != status["save"] or not pre["paused"]:
                 raise RuntimeError("Fortress changed or is unpaused")
             snapshot = cli.snapshot()
+            if snapshot.get("world_folder") != baseline_world:
+                raise RuntimeError("World changed during experiment")
             facilities = cli.facilities()
             obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
             if args.policy == "ga":
@@ -444,6 +451,8 @@ def run(args):
                     entry["status"] = "advanced_snapshot_pending"
                     _write_trial(path, record)
                 after = cli.snapshot()
+                if after.get("world_folder") != baseline_world:
+                    raise RuntimeError("World changed during time advancement")
                 entry["after_time"] = [after["year"], after["year_tick"]]
                 entry["after_deaths"] = baseline_deaths(original_ids, after)
                 entry["after_orders"] = after.get("orders")
