@@ -2,6 +2,8 @@
 
 Evoluciona los **números** de una política de reglas para mantener viva a la colonia en `combined_scarcity/hard` durante 10 años: la misma configuración, las mismas semillas y el mismo código de episodio que la estrategia (a) en [`../rl/`](../rl/), para que las dos queden en la misma tabla.
 
+Hay dos agentes. [`agente_ga.py`](agente_ga.py) se evolucionó solo para `combined_scarcity/hard`, y de él trata casi todo este documento. [`agente_ga_multi.py`](agente_ga_multi.py) es la segunda versión, evolucionada para los 8 escenarios: sobrevive 10 años en **732 de 768** partidas de prueba, contra **615** del primero ([ver abajo](#la-segunda-versión-agente_ga_multipy)).
+
 ## Qué evoluciona y qué diseñamos nosotros
 
 La política decide **según lo necesario en el momento**. Para cada tipo de orden hay un nivel que la dispara y un nivel objetivo, y la cantidad que pide es lo que falta para llegar al objetivo, descontando lo que ya está pendiente. En cada paso emite **todas** las órdenes que hagan falta, de modo que la ráfaga puede ser de 0 a 6 órdenes, o WAIT si no falta nada. El **ritmo de decisión también es un gen**: cada individuo se evalúa con su propio `decision_days`.
@@ -55,7 +57,7 @@ Lo encontramos al comprobar si la familia podía expresar al mejor heurístico. 
 
 "Escapar" significa llegar al tope de 10 años con los 7 enanos originales vivos; es un dato censurado por la derecha.
 
-## El agente ganador: `agente_ga.py`
+## El primer agente ganador: `agente_ga.py`
 
 [`agente_ga.py`](agente_ga.py) es el ganador de la maratón en un solo archivo autocontenido: solo biblioteca estándar, el genoma incrustado y la política de reglas. No necesita `ga/runs/` (que está en `.gitignore`) ni el resto de `ga/`. Decide **cada día** (`decision_days=1`).
 
@@ -70,6 +72,72 @@ python3 ga/agente_ga.py --semillas 2032 2033 2034      # otras semillas
 PYTHONPATH=simulator:ga python3 -m dwarf_sim run --policy agente_ga:AgenteGA \
     --scenario combined_scarcity --difficulty hard --years 10 \
     --decision-days 1 --seed 1000 --out <carpeta>
+```
+
+## La segunda versión: `agente_ga_multi.py`
+
+```bash
+# Desde estudiantes/dwarf_fortress/, sin opciones: reproduce la prueba completa
+# (24 entornos x 32 semillas; ~2 min con 8 núcleos)
+python3 ga/agente_ga_multi.py
+```
+
+También es un solo archivo, solo con biblioteca estándar. Decide **cada 2 días** (`decision_days=2`).
+
+### Por qué la hicimos
+
+Al medir `agente_ga.py` fuera de `combined_scarcity/hard` aparecieron tres debilidades:
+
+- **`labor_shortage`:** nunca llega a 10 años; casi siempre muere de sed. Solo trabajan 3 enanos y la granja crece sin considerarlo. En el simulador, sembrar y cosechar tienen prioridad sobre fermentar, así que una granja grande acapara la mano de obra. Con solo limitarlo a 4 parcelas por trabajador, sobrevivió 42 de 42 partidas de entrenamiento.
+- **`scarce_food`:** muere de hambre alrededor de los días 60–85 en parte de las semillas.
+- **`combined_scarcity/brutal`:** muere siempre, cerca del día 50.
+
+### Qué cambió
+
+| | `agente_ga.py` | `agente_ga_multi.py` |
+|---|---|---|
+| Se evolucionó en | `combined_scarcity/hard` | 8 escenarios × {normal, hard, brutal}, con el mismo peso |
+| Genes | 19 | 44 |
+| Fases | los mismos números siempre | números propios para el arranque (hasta el día 29 en el ganador) |
+| Granja | tope fijo de parcelas | además, tope por trabajador y ampliación según las semillas |
+| Fermentado | según la bebida | además, respeta una reserva de comida, salvo urgencia |
+| Episodios de evolución | 10 años | 1 año (3 en `labor_shortage`), con más semillas; se valida a 10 años |
+
+La corrida duró una noche: 282 generaciones de 64 individuos en 10 rondas. La primera ronda empezó con mitad descendientes del campeón anterior y mitad aleatorios, la segunda fue toda aleatoria y las demás mezclaron a los mejores.
+
+### Cuánto mejoró
+
+Partidas que llegan a 10 años con los 7 enanos originales, sin enemigos, en semillas de prueba nuevas (3000–3031) y con el simulador oficial:
+
+| Entorno | `agente_ga.py` | `agente_ga_multi.py` |
+|---|---|---|
+| `labor_shortage` (3 dificultades) | 0/96 | **96/96** |
+| `scarce_food` (3 dificultades) | 75/96 | **96/96** |
+| `combined_scarcity/normal` | 32/32 | 32/32 |
+| `combined_scarcity/hard` | **28/32** | 26/32 |
+| `combined_scarcity/brutal` | 0/32 | **4/32** |
+| `dry_site/brutal` | **32/32** | 30/32 |
+| Los otros 14 entornos | 448/448 | 448/448 |
+| **Total** | **615/768 (80 %)** | **732/768 (95 %)** |
+
+Las partidas perdidas bajan de 153 a 36, y la media pasa de 2782 a 3210 días. Pareando por entorno y semilla, el nuevo escapa donde el anterior no en 123 partidas, y al revés en 6 (McNemar exacta, p ≈ 2·10⁻²⁹).
+
+### Limitaciones
+
+- La mejora viene casi toda de `labor_shortage` y `scarce_food`. En `combined_scarcity/hard` no mejora al agente anterior: gana 2 semillas y pierde 4 (p = 0.69, no se distingue del azar).
+- `combined_scarcity/brutal` sigue casi sin resolverse, y en `dry_site/brutal` aparecen 2 muertes por hambre (días 788 y 3164) que el anterior no tenía.
+- Se entrenó y se midió sin enemigos: los ataques matan al azar y no hay órdenes de defensa. La dificultad `easy` no entró en la prueba.
+- Fue una sola corrida, sin réplicas. La validación llegó a 96 % en los primeros 10 minutos y osciló entre 94 % y 98 % el resto de la noche, así que más horas con estos mismos genes probablemente ayuden poco.
+
+### Protocolo y código
+
+- **Semillas:** entrenamiento 0–899, validación 2100–2107, selección final 2300–2399 y 2200–2231, y prueba 3000–3031, que no intervino en la evolución ni en la selección.
+- **Aptitud:** premia sobre todo llegar al horizonte, y además los días sobrevividos y pasar poca hambre y sed. La fórmula está en el docstring de [`multi/evolucion_multi.py`](multi/evolucion_multi.py).
+
+```bash
+python3 ga/multi/prueba_multi.py                        # invariantes (~1 min)
+python3 ga/multi/evolucion_multi.py --cierre 09:05      # evolucionar hasta esa hora (+ ~20 min de selección y prueba)
+python3 ga/multi/evolucion_multi.py --cierre 09:05 --reanudar   # tras un corte
 ```
 
 ## Uso
@@ -101,7 +169,12 @@ La evaluación usa por defecto `cpu_count - 2` procesos (`--procesos`). Cada gen
 
 | Archivo | Qué hace |
 |---|---|
-| `agente_ga.py` | el agente ganador, autocontenido (ver arriba) |
+| `agente_ga.py` | el agente ganador en `combined_scarcity/hard`, autocontenido |
+| `agente_ga_multi.py` | la segunda versión, para todos los escenarios, autocontenida |
+| `multi/politica_multi.py` | los 44 genes, operadores y política de la segunda versión |
+| `multi/trabajo_multi.py` | episodios de la segunda versión: simulación rápida y oficial |
+| `multi/evolucion_multi.py` | su evolución nocturna, selección y prueba final |
+| `multi/prueba_multi.py` | comprueba que reproduce al agente anterior y que la simulación rápida coincide con la oficial |
 | `politica.py` | genes, operadores genéticos y `PoliticaGenetica` (contrato de políticas del simulador) |
 | `trabajo.py` | un episodio por tarea para el Pool; reusa `rl/runner.py` |
 | `evolucion.py` | el bucle evolutivo |
