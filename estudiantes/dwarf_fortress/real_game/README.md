@@ -44,12 +44,24 @@ Other policies use --policy policy_value, --policy mcts, or --policy ga; both mc
 
 ## Contract differences and blockers
 
-- Heuristic: original portable observation-only algorithm; WAIT, BREW, MAKE_BARREL.
-- Policy-value: original portable observation-only network; needs checkpoint.
-- MCTS: original algorithm depends on cloning hidden simulator state. Real mode uses an APPROXIMATE reconstructed simulator and must be labeled model-based MCTS, not oracle MCTS.
-- GA: original genetic policy requires richer simulator observations and 9 order types. The real projection estimates unmeasured accessibility, soil, difficulty, pending jobs, and agricultural capacity. It is NOT equivalent to training.
-- Only WAIT, BREW and MAKE_BARREL are implemented as ordinary game commands. Other GA actions, such as GATHER_FOOD, EXPAND_FARM and construction, are deliberately blocked rather than silently substituted. This prevents full GA deployment until real DFHack designations are implemented and tested.
-- Real game actions cannot be verified remotely; a local live test is still required.
-- To compare survival, restore identical baseline copies and track original dwarf IDs. This runner does NOT reset the fortress automatically.
+- Heuristic: original portable-v1 policy; WAIT/BREW/MAKE_BARREL.
+- Policy-value: original portable-v1 network, CPU PyTorch and trusted checkpoint.
+- MCTS: original oracle clones hidden simulator state. On the real game the
+  runner builds a **surrogate simulator** from observed stocks; this is a different,
+  approximate *model-based MCTS* strategy, not the reported oracle.
+- GA: uses a marked approximation of simulator-only features. Its broader
+  actions require a **save-bound operator-approved site plan**:
+  GATHER_FOOD/GATHER_WOOD use `getplants`; EXPAND_FARM, MINE_STONE and
+  workshop/storage construction use exact Quickfort blueprints and cursors.
+  Unconfigured actions refuse execution; they are never silently replaced.
+- The runner does not generate a world or choose an embark site. Load a world,
+  embark and pause a disposable fortress manually before running any policy.
+  Compare policies on restored copies of the **same world/site/save baseline**.
+- It cannot restore a game save automatically and has not been tested against
+  a running game on Hermy. Work orders and designations do not guarantee jobs
+  will complete, and no real survival results exist yet.
 
-Next: validate live workorder API on a disposable fort, extend real observability, and implement ordinary map designations for GA without cheats or resource spawning.
+Follow **[HERMY_RUN.md](HERMY_RUN.md)** for the exact safe sequence,
+including read-only previews, a bounded one-step smoke test, site plans for GA
+and per-step recovery logs. Do not start unattended trials before validating
+pause, save identity and actual inventory/job changes on Hermy.
