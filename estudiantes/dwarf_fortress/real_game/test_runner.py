@@ -3,7 +3,7 @@ import unittest
 
 from real_game.runner import (
     START, END, normalized_actions, parse_json, extended_observation,
-    baseline_deaths, IMPLEMENTED, DFHack, run,
+    baseline_deaths, IMPLEMENTED, DFHack, run, _write_trial,
 )
 
 
@@ -65,6 +65,37 @@ class SafetyTests(unittest.TestCase):
             fake.submit_batch([{"type": "BREW", "quantity": 1},
                                {"type": "GATHER_FOOD", "quantity": 1}], "test1")
         self.assertEqual(calls, [])
+
+    def test_trial_journal_persists_uncertain_submission_without_overwriting(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "trial.json"
+            trial = {"status": "in_progress", "results": []}
+            _write_trial(log, trial)
+            trial["results"].append({"status": "submitting_unconfirmed"})
+            _write_trial(log, trial)
+            self.assertEqual(
+                __import__("json").loads(log.read_text(encoding="utf-8")),
+                trial,
+            )
+            self.assertFalse(log.with_suffix(".json.tmp").exists())
+
+    def test_existing_trial_output_is_rejected_before_connecting_to_game(self):
+        import tempfile
+        from pathlib import Path
+        from argparse import Namespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "already_saved.json"
+            log.write_text('{"results":[]}', encoding="utf-8")
+            args = Namespace(steps=1, advance_ticks=0, execute=False,
+                             policy="heuristic", out=str(log), df_root="unused")
+            with patch("real_game.runner.DFHack") as game:
+                with self.assertRaises(FileExistsError):
+                    run(args)
+                game.assert_not_called()
+            self.assertEqual(log.read_text(encoding="utf-8"), '{"results":[]}')
 
     def test_mutation_requires_explicit_authorization(self):
         from argparse import Namespace
