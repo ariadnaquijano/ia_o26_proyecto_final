@@ -3,7 +3,7 @@ import unittest
 
 from real_game.runner import (
     START, END, normalized_actions, parse_json, extended_observation,
-    baseline_deaths, IMPLEMENTED, DFHack, run, _write_trial,
+    baseline_deaths, elapsed_game_ticks, IMPLEMENTED, DFHack, run, _write_trial,
 )
 
 
@@ -28,6 +28,10 @@ def sample():
 
 
 class SafetyTests(unittest.TestCase):
+    def test_elapsed_game_ticks_across_year_boundary(self):
+        self.assertEqual(elapsed_game_ticks(5, 403100, 6, 1100), 1200)
+        self.assertNotEqual(elapsed_game_ticks(5, 403100, 6, 1101), 1200)
+
     def test_multiline_json_and_noisy_terminal(self):
         actual = parse_json("noise\n" + START + "\n{\n \"save\":\"test1\", \"paused\":true\n}\n"
                             + END + "\n")

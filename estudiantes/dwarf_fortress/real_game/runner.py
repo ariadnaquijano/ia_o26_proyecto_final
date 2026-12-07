@@ -335,6 +335,10 @@ def baseline_deaths(original_ids, snapshot):
                                          if i not in current and statuses.get(i) is not False)}
 
 
+def elapsed_game_ticks(before_year, before_tick, after_year, after_tick):
+    return (after_year - before_year) * TICKS_PER_YEAR + after_tick - before_tick
+
+
 def _write_trial(path, record):
     """Atomically checkpoint each result in case Windows or DFHack freezes."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -424,6 +428,8 @@ def run(args):
                 if kind not in IMPLEMENTED and
                 (site_actions is None or not site_actions.supported(kind, qty))})
             entry = {"step": step, "save": pre["save"], "time": [pre["year"], pre["tick"]],
+                     "world_folder": baseline_world, "observation": features,
+                     "before_facilities": facilities,
                      "policy": args.policy, "model_type": model_type,
                      "requested": requested, "unsupported": unsupported,
                      "mode": "execute" if args.execute else "preview",
@@ -453,13 +459,23 @@ def run(args):
                 after = cli.snapshot()
                 if after.get("world_folder") != baseline_world:
                     raise RuntimeError("World changed during time advancement")
+                post = cli.status()
+                if post["save"] != status["save"] or post["paused"] is not True:
+                    raise RuntimeError("Fortress changed or is not paused after action")
                 entry["after_time"] = [after["year"], after["year_tick"]]
+                entry["advanced_ticks"] = elapsed_game_ticks(
+                    pre["year"], pre["tick"], after["year"], after["year_tick"])
                 entry["after_deaths"] = baseline_deaths(original_ids, after)
                 entry["after_orders"] = after.get("orders")
                 entry["after_inventory"] = inventory_summary(after)
                 entry["verification_note"] = "Only workorder invocation verified; job start/completion unverified"
                 after_facilities = cli.facilities()
+                entry["after_facilities"] = after_facilities
                 next_portable = real_supported_actions(from_real_snapshot(after), after_facilities)
+                entry["next_observation"] = next_portable
+                _write_trial(path, record)
+                if args.advance_ticks and entry["advanced_ticks"] != args.advance_ticks:
+                    raise RuntimeError("Game clock did not advance exactly requested ticks")
                 next_features = (extended_observation(after, cli.facilities(), baseline_clock)
                                  if args.policy == "ga" else next_portable)
                 callback = getattr(policy, "observe_transition", None)
@@ -468,16 +484,21 @@ def run(args):
                              0, next_features, False, False,
                              {"action_results": entry["submissions"]})
                 entry["status"] = "observed_after_submission_not_verified_completed"
+                entry["verification_note"] = ("Paused and observed after bounded real-game advancement; "
+                                              "workorder submission does not prove job completion")
             _write_trial(path, record)
             if unsupported:
                 break
     except Exception as exc:
         unsafe = True
         results.append({"error": str(exc), "status": "aborted"})
+        record["stop_reason"] = str(exc)
         raise
     finally:
         record["unsafe_abort"] = unsafe
         record["status"] = "aborted" if unsafe else "finished"
+        record.setdefault("stop_reason", "completed_requested_decisions" if args.execute
+                          else "read_only_preview")
         record["finished_at"] = datetime.now(timezone.utc).isoformat()
         _write_trial(path, record)
         print(json.dumps({"report": str(path), "decisions": len(results),
