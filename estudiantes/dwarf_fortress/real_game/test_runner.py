@@ -3,7 +3,7 @@ import unittest
 
 from real_game.runner import (
     START, END, normalized_actions, parse_json, extended_observation,
-    baseline_deaths, IMPLEMENTED,
+    baseline_deaths, IMPLEMENTED, DFHack, run,
 )
 
 
@@ -56,6 +56,23 @@ class SafetyTests(unittest.TestCase):
     def test_reject_large_burst(self):
         with self.assertRaises(ValueError):
             normalized_actions([{"type": "BREW", "quantity": 1}] * 7)
+
+    def test_no_partial_burst_execution(self):
+        fake = object.__new__(DFHack)
+        calls = []
+        fake.submit = lambda a, expected: calls.append(a)
+        with self.assertRaises(NotImplementedError):
+            fake.submit_batch([{"type": "BREW", "quantity": 1},
+                               {"type": "GATHER_FOOD", "quantity": 1}], "test1")
+        self.assertEqual(calls, [])
+
+    def test_mutation_requires_explicit_authorization(self):
+        from argparse import Namespace
+        args = Namespace(steps=1, advance_ticks=0, execute=True,
+                         allow_mutation=False, authorized_copy=False,
+                         expected_save="test1", policy="heuristic")
+        with self.assertRaises(RuntimeError):
+            run(args)
 
     def test_projection_declares_missing_information(self):
         obs = extended_observation(sample(), {"still": 1, "carpenter": 2, "farm_tiles": 4},
