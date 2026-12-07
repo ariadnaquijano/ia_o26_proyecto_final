@@ -1,0 +1,77 @@
+"""Offline contract and safety regression checks; never launch the game."""
+import unittest
+
+from real_game.runner import (
+    START, END, normalized_actions, parse_json, extended_observation,
+    baseline_deaths, IMPLEMENTED,
+)
+
+
+def sample():
+    return {
+        "year": 5, "year_tick": 1200,
+        "citizens": [{"id": 90, "alive": True}, {"id": 91, "alive": True}],
+        "unit_status": [{"id": 90, "alive": True}, {"id": 91, "alive": False}],
+        "items": [
+            {"type": "PLANT", "units": 10, "forbidden": False, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+            {"type": "WOOD", "units": 3, "forbidden": True, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+            {"type": "DRINK", "units": 40, "forbidden": False, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+            {"type": "BARREL", "units": 1, "forbidden": False, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+        ],
+        "orders": [{"job": "CustomReaction", "reaction": "BREW_DRINK_FROM_PLANT",
+                    "amount_left": 2}],
+    }
+
+
+class SafetyTests(unittest.TestCase):
+    def test_multiline_json_and_noisy_terminal(self):
+        actual = parse_json("noise\n" + START + "\n{\n \"save\":\"test1\", \"paused\":true\n}\n"
+                            + END + "\n")
+        self.assertEqual(actual["save"], "test1")
+
+    def test_errors_even_if_exit_zero(self):
+        with self.assertRaises(RuntimeError):
+            parse_json("stack traceback:\n" + START + "{}" + END)
+        with self.assertRaises(ValueError):
+            parse_json(START + "{} []" + END)
+
+    def test_no_action_substitution(self):
+        actions = [{"type": "BREW", "quantity": 2},
+                   {"type": "GATHER_FOOD", "quantity": 1}]
+        self.assertEqual(normalized_actions(actions), actions)
+        self.assertNotIn("GATHER_FOOD", IMPLEMENTED)
+
+    def test_reject_bad_action(self):
+        for a in ({"type": "HACK"}, {"type": "WAIT", "quantity": 3},
+                  {"type": "BREW", "quantity": True},
+                  {"type": "BREW", "quantity": 31},
+                  {"type": "BREW", "quantity": 1, "spawn_items": True}):
+            with self.subTest(action=a), self.assertRaises(ValueError):
+                normalized_actions(a)
+
+    def test_reject_large_burst(self):
+        with self.assertRaises(ValueError):
+            normalized_actions([{"type": "BREW", "quantity": 1}] * 7)
+
+    def test_projection_declares_missing_information(self):
+        obs = extended_observation(sample(), {"still": 1, "carpenter": 2, "farm_tiles": 4},
+                                   baseline_clock=5 * 403200)
+        self.assertEqual(obs["inventory"]["PLANT"]["available"], 10)
+        self.assertEqual(obs["inventory"]["WOOD"]["available"], 0)
+        self.assertEqual(obs["storage"]["drink_units_accessible"], 40)
+        self.assertEqual(obs["production"]["queued"]["BREW"], 2)
+        self.assertEqual(obs["infrastructure"]["completed"]["FARM_TILES"], 4)
+        self.assertTrue(obs["_approximation_warnings"])
+
+    def test_death_vs_missing_is_distinct(self):
+        result = baseline_deaths([90, 91, 92], sample())
+        self.assertEqual(result["confirmed_dead"], [91])
+        self.assertEqual(result["missing_unverified"], [92])
+
+
+if __name__ == "__main__":
+    unittest.main()
