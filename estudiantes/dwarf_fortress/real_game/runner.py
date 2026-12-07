@@ -121,7 +121,7 @@ class DFHack:
         a = action[0]
         typ, qty = a["type"], a["quantity"]
         if typ == "WAIT":
-            return {"requested": a, "submitted": False, "reason": "WAIT"}
+            return {"requested": a, "accepted": True, "submitted": False, "reason": "WAIT"}
         if typ == "BREW":
             # Verified reaction identifier from team's local DFHack evidence.
             self.call("lua", 'dfhack.run_script("workorder","CustomReaction","BREW_DRINK_FROM_PLANT",' + str(qty) + ')')
@@ -130,7 +130,8 @@ class DFHack:
         else:
             raise ValueError("Unsupported real command: " + typ)
         # Successful invocation means command submitted, NOT that the job started or finished.
-        return {"requested": a, "submitted": True, "reason": "workorder_invoked"}
+        return {"requested": a, "accepted": True, "submitted": True, "completed": False,
+                "reason": "workorder_invoked_not_job_completed"}
 
     def submit_batch(self, actions, expected_save):
         xs = normalized_actions(actions)
@@ -298,6 +299,14 @@ def select_policy(name, obs, snapshot, facilities, baseline_clock, checkpoint, m
     raise ValueError(name)
 
 
+def inventory_summary(snapshot):
+    totals = {}
+    for item in snapshot.get("items", []):
+        k = item["type"]
+        totals[k] = totals.get(k, 0) + item["units"]
+    return {k: totals.get(k, 0) for k in ("FOOD", "PLANT", "SEEDS", "WOOD", "STONE", "DRINK", "BARREL")}
+
+
 def baseline_deaths(original_ids, snapshot):
     current = {u["id"] for u in snapshot["citizens"]}
     statuses = {u["id"]: u["alive"] for u in snapshot.get("unit_status", [])}
@@ -309,8 +318,8 @@ def baseline_deaths(original_ids, snapshot):
 def run(args):
     if args.steps < 1 or args.steps > 12:
         raise ValueError("1..12 steps per supervised invocation")
-    if args.steps > 1 and not args.advance_ticks:
-        raise ValueError("Multiple decisions require bounded game-time advancement")
+    if args.steps > 1 and args.advance_ticks != POLICY_DAYS[args.policy] * TICKS_PER_DAY:
+        raise ValueError("Multiple steps must preserve the policy native decision cadence")
     if args.execute and (not args.allow_mutation or not args.authorized_copy or not args.expected_save):
         raise RuntimeError("Execution requires --allow-mutation --authorized-copy --expected-save")
     if args.execute and args.policy in ("ga", "mcts") and not args.allow_approximation:
@@ -359,7 +368,9 @@ def run(args):
                      "policy": args.policy, "model_type": model_type,
                      "requested": requested, "unsupported": unsupported,
                      "mode": "execute" if args.execute else "preview",
-                     "baseline_ids": original_ids, "snapshot_deaths": baseline_deaths(original_ids, snapshot)}
+                     "baseline_ids": original_ids, "snapshot_deaths": baseline_deaths(original_ids, snapshot),
+                     "before_orders": snapshot.get("orders"),
+                     "before_inventory": inventory_summary(snapshot)}
             if args.execute:
                 if unsupported:
                     entry["status"] = "blocked_unsupported_action"
@@ -373,8 +384,14 @@ def run(args):
                 entry["after_time"] = [after["year"], after["year_tick"]]
                 entry["after_deaths"] = baseline_deaths(original_ids, after)
                 entry["after_orders"] = after.get("orders")
+                entry["after_inventory"] = inventory_summary(after)
+                entry["verification_note"] = "Only workorder invocation verified; job start/completion unverified"
+                next_portable = from_real_snapshot(after)
+                next_portable["supported_actions"].update(WAIT=True, BREW=True, MAKE_BARREL=True)
+                next_features = (extended_observation(after, cli.facilities(), baseline_clock)
+                                 if args.policy == "ga" else next_portable)
                 policy.observe_transition(features, requested if len(requested) > 1 else requested[0],
-                                          0, features, False, False,
+                                          0, next_features, False, False,
                                           {"action_results": entry["submissions"]})
             else:
                 entry["status"] = "preview_only"
