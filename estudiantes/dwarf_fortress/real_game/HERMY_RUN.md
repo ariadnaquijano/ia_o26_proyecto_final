@@ -93,7 +93,7 @@ without replacing save and coordinates and preparing all blueprints:
 DO NOT USE 0,0,0. Each coordinate must be inspected and authorized for a
 designated operation in the currently loaded disposable fort. Quickfort
 blueprints must exist under the GAME directory dfhack-config/blueprints.
-Use a #build blueprint for build actions and #dig for stone mining.
+Use #build for farm/workshops, #place for a food stockpile, and #dig for mining.
 Each coordinate represents one approved area/one simulated quantity unit.
 
 Before using a blueprint, preflight it inside DFHack with:
