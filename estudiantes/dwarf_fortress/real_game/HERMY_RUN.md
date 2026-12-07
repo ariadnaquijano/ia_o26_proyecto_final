@@ -16,7 +16,7 @@ py -3.13 -m unittest real_game.test_runner real_game.test_site_actions -v
 
 Policy-value also needs the **original** trained checkpoint at
 artifacts/policy_value/model.pt, or supply --checkpoint C:\MODEL\model.pt.
-It is NOT committed to Git.
+The trusted checkpoint IS committed in this team fork at the default path. Verify SHA-256 against artifacts/SHA256SUMS.txt (expected f5869834839fbf32a3794fa4f2d480b77ad61806391dc927848e7a36452c4fd5).
 
 ## 2. Launch the real game and pause it
 
