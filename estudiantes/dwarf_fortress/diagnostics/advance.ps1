@@ -29,14 +29,36 @@ if (-not ($before.world -and $before.map -and $before.fort -and $before.paused))
 }
 if ($before.save -ne $ExpectedSave) { throw "Unexpected save: $($before.save)" }
 
+$game = @(Get-CimInstance Win32_Process -Filter "Name = 'Dwarf Fortress.exe'")
+if ($game.Count -ne 1 -or $game[0].ExecutablePath -ne (Join-Path $DfRoot 'Dwarf Fortress.exe')) {
+    throw 'Expected exactly one Dwarf Fortress instance from DF_ROOT'
+}
+(New-Object -ComObject WScript.Shell).AppActivate([int]$game[0].ProcessId) | Out-Null
+
 try {
-    Invoke-DfLua "dfhack.timeout($Ticks,[[ticks]],function() dfhack.world.SetPauseState(true) end);dfhack.world.SetPauseState(false)" | Out-Null
+    $armed = Invoke-DfLua "local id=dfhack.timeout($Ticks,[[ticks]],function() df.global.pause_state=true end);df.global.pause_state=false;print(require[[json]].encode({id=id}))" | ConvertFrom-Json
+    if (-not $armed.id) { throw 'Could not arm in-game pause timer' }
+    $timerId = [int]$armed.id
     $deadline = (Get-Date).AddSeconds($WallTimeoutSeconds)
+    $started = $false
     do {
-        Start-Sleep -Seconds 2
+        Start-Sleep -Milliseconds 500
         $after = Get-State
-        if ($after.paused) { break }
+        if (-not $after.paused -or $after.year -ne $before.year -or $after.tick -ne $before.tick) {
+            $started = $true
+        }
+        $advanced = (($after.year - $before.year) * 403200) + $after.tick - $before.tick
+        if ($started -and $after.paused) {
+            if ($advanced -lt $Ticks) { throw "Game paused early after $advanced of $Ticks ticks" }
+            break
+        }
+        if ($advanced -ge $Ticks) {
+            Invoke-DfLua 'df.global.pause_state=true' | Out-Null
+            $after = Get-State
+            break
+        }
     } while ((Get-Date) -lt $deadline)
+    if (-not $started) { throw 'Game did not unpause or advance within wall timeout' }
     if (-not $after.paused) { throw "Wall timeout after $WallTimeoutSeconds seconds" }
     $advanced = (($after.year - $before.year) * 403200) + $after.tick - $before.tick
     if ($advanced -lt $Ticks -or $advanced -gt ($Ticks + 2)) {
@@ -46,6 +68,12 @@ try {
         ConvertTo-Json -Depth 5
 }
 finally {
-    $state = Get-State
-    if (-not $state.paused) { Invoke-DfLua 'dfhack.world.SetPauseState(true)' | Out-Null }
+    try {
+        if ($timerId) { Invoke-DfLua "dfhack.timeout_active($timerId,nil)" | Out-Null }
+    } finally {
+        Invoke-DfLua 'df.global.pause_state=true' | Out-Null
+        Start-Sleep -Milliseconds 500
+        $state = Get-State
+        if (-not $state.paused) { throw 'Unable to verify stable game pause' }
+    }
 }

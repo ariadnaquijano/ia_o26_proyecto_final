@@ -52,6 +52,15 @@ FACILITIES_LUA = (
     'end end;'
     'print[[' + START + ']];print(require[[json]].encode(s));print[[' + END + ']]'
 )
+JOBS_LUA = (
+    'local jobs={};local node=df.global.world.jobs.list;local seen=0;'
+    'while node and seen<500 do '
+    'if node.item then local j=node.item;'
+    'table.insert(jobs,{id=j.id,job=tostring(df.job_type[j.job_type])}) end;'
+    'node=node.next;seen=seen+1 end;'
+    'print[[' + START + ']];print(require[[json]].encode({jobs=jobs,truncated=node~=nil}));'
+    'print[[' + END + ']]'
+)
 
 
 def parse_json(out: str, err: str = "", rc: int = 0) -> dict:
@@ -104,6 +113,12 @@ class DFHack:
 
     def facilities(self):
         p = subprocess.run([str(self.exe), "lua", FACILITIES_LUA],
+                           cwd=self.root, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=30)
+        return parse_json(p.stdout, p.stderr, p.returncode)
+
+    def jobs(self):
+        p = subprocess.run([str(self.exe), "lua", JOBS_LUA],
                            cwd=self.root, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=30)
         return parse_json(p.stdout, p.stderr, p.returncode)
@@ -182,10 +197,10 @@ class DFHack:
             x = self.status()
             if x["save"] != expected_save:
                 raise RuntimeError("Save switched during bounded advancement")
-            if not x["paused"]:
-                self.call("lua", "dfhack.world.SetPauseState(true)", timeout=10)
-                if not self.status()["paused"]:
-                    raise RuntimeError("Unable to verify game pause after advancement")
+            self.call("lua", "df.global.pause_state=true", timeout=10)
+            time.sleep(0.5)
+            if not self.status()["paused"]:
+                raise RuntimeError("Unable to verify game pause after advancement")
 
 
 def normalized_actions(actions):
@@ -435,6 +450,7 @@ def run(args):
                      "mode": "execute" if args.execute else "preview",
                      "baseline_ids": original_ids, "snapshot_deaths": baseline_deaths(original_ids, snapshot),
                      "before_orders": snapshot.get("orders"),
+                     "before_jobs": cli.jobs(),
                      "before_inventory": inventory_summary(snapshot),
                      "status": "pending_submission" if args.execute else "preview_only"}
             results.append(entry)
@@ -467,6 +483,7 @@ def run(args):
                     pre["year"], pre["tick"], after["year"], after["year_tick"])
                 entry["after_deaths"] = baseline_deaths(original_ids, after)
                 entry["after_orders"] = after.get("orders")
+                entry["after_jobs"] = cli.jobs()
                 entry["after_inventory"] = inventory_summary(after)
                 entry["verification_note"] = "Only workorder invocation verified; job start/completion unverified"
                 after_facilities = cli.facilities()
