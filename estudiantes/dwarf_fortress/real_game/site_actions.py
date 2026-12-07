@@ -17,7 +17,7 @@ BUILD = {
     "EXPAND_FARM": "build",
     "BUILD_STILL": "build",
     "BUILD_CARPENTER": "build",
-    "BUILD_STORAGE": "build",
+    "BUILD_STORAGE": "place",
 }
 ACTIONS = frozenset(GATHER) | frozenset(BUILD)
 BLUEPRINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.csv\Z")
@@ -107,7 +107,7 @@ class SiteActions:
             preview = cli.call(*args, "--dry-run")
             cli.require_paused_copy(expected_save)
             cli.call(*args)
-            return {"requested": action, "submitted": True, "completed": False,
+            return {"requested": action, "accepted": True, "submitted": True, "completed": False,
                     "execution": "getplants_designation", "semantics": "per_species_limit_not_job_count",
                     "preview": preview[-500:]}
         recipe = self.actions[kind]
