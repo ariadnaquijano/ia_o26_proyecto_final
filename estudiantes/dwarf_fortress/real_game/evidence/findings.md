@@ -1,10 +1,10 @@
 # Hermy real-game evidence package v1
 
-Generated offline from recorded files on the evidence branch. The builder never connects to DFHack and never changes a save.
+Generated offline from recorded files on the evidence branch. The builder never connects to DFHack and never changes a save. Source SHA-256 values are in `source_manifest.json`.
 
 ## What is verified
 
-- Eight recorded real observations were recovered: four read-only DFHack calibration snapshots from `simulator/results/measurements/` and four heuristic trial observations from `real_game/results/`. Their source paths and capture timestamps are retained in `observations.jsonl`.
+- Seven validated real observations were recovered: three read-only DFHack calibration snapshots from `simulator/results/measurements/` and four heuristic trial observations from `real_game/results/`. Comparison reports and malformed records were rejected. Their source paths, timestamps and hashes are retained in `observations.jsonl` and `source_manifest.json`.
 - `region3` and `test2` are separate trajectories. `region3` was an unsaved in-memory fortress state and has no active `world.sav`; it is not combined with `test2`.
 - `test2` is a verified copy of completed save `test1`. The heuristic selected `WAIT` on `test2` and completed one real 1200 tick transition: year 5 tick 17043 to 18243. The game paused again; IDs 80–86 remained present; inventory and manager orders were unchanged.
 - Manual setup on `test2` designated a Still and Carpenter's workshop. Both remained at build stage 0 with suspended construction jobs because materials were not attached. A tree chopping job was pending at the final paused observation. These are setup observations, not heuristic actions.
@@ -13,7 +13,7 @@ Generated offline from recorded files on the evidence branch. The builder never 
 
 The adapter cannot prove path accessibility, edible food semantics for every item, completed-job history, worker assignment after a paused snapshot, or whether a manager order will complete. These values remain `null`, `unknown`, or are labeled as assumptions. Inventory flags are not treated as path accessibility.
 
-The existing policy replay can run `AdaptiveScorePolicyV1` against recorded portable observations. Policy-value replay is reported only if its checkpoint is present. `FinalHeuristicV2C`, `AgenteGA`, `AgenteGAMulti`, and real model-based MCTS are reported as unavailable or incompatible rather than receiving fabricated fields. See `policy_replay.csv`.
+The existing policy replay runs `AdaptiveScorePolicyV1` against all seven validated observations. `PolicyValuePolicy` was inspected but could not execute because CPU PyTorch is not installed in this environment. `FinalHeuristicV2C` is absent from this checkout; `AgenteGAMulti` is absent; `AgenteGA` and real model-based MCTS require fields not measured by these records. These are reported as unavailable or incompatible rather than receiving fabricated fields. See `policy_replay.csv`.
 
 ## Ranked recommendations
 

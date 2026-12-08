@@ -26,6 +26,19 @@ class EvidencePackageTests(unittest.TestCase):
         self.assertIn("FinalHeuristicV2C", policies)
         self.assertTrue(any("unavailable" in row["status"] for row in rows))
 
+    def test_read_only_preview_is_not_verified_execution(self):
+        with (ROOT / "actions.csv").open(newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        previews = [row for row in rows if "preview" in row["provenance_file"]]
+        self.assertTrue(previews)
+        self.assertTrue(all(row["submitted"] in ("false", "null", "") for row in previews))
+        self.assertTrue(all(row["job_completed"] == "unknown" for row in previews))
+
+    def test_manifest_hashes_are_present(self):
+        manifest = json.loads((ROOT / "source_manifest.json").read_text(encoding="utf-8"))
+        self.assertTrue(manifest)
+        self.assertTrue(all(len(row["sha256"]) == 64 for row in manifest))
+
 
 if __name__ == "__main__":
     unittest.main()

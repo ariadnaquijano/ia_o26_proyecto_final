@@ -5,6 +5,7 @@ This command is offline-only. It never calls DFHack and never changes a save.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -15,24 +16,45 @@ RESULTS = Path(__file__).resolve().parents[1] / "results"
 OUT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(SIM))
+sys.path.insert(0, str(ROOT / "strategies" / "policy_value"))
+sys.path.insert(0, str(ROOT / "ga"))
 
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def source_hash(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def valid_observation(obs):
+    if not isinstance(obs, dict):
+        return False
+    required = ("time", "population", "inventory", "storage", "production",
+                "status", "supported_actions")
+    if any(key not in obs for key in required):
+        return False
+    time = obs.get("time", {})
+    return isinstance(time, dict) and isinstance(time.get("year"), int) and isinstance(time.get("year_tick"), int)
+
+
 def trial_observations():
     rows = []
-    for path in sorted(RESULTS.glob("heuristic_*.json")):
-        doc = read_json(path)
+    for path in sorted(RESULTS.glob("*.json")):
+        try:
+            doc = read_json(path)
+        except (OSError, json.JSONDecodeError):
+            continue
         if doc.get("source") != "real_dwarf_fortress_dfhack":
             continue
         for result in doc.get("results", []):
             obs = result.get("observation")
-            if not isinstance(obs, dict):
+            if not valid_observation(obs):
                 continue
             rows.append({
-                "provenance": {"file": path.name, "captured_at": doc.get("captured_at"),
+                "provenance": {"file": path.name, "sha256": source_hash(path),
+                               "captured_at": doc.get("captured_at"),
                                "source": doc.get("source"), "policy": doc.get("policy")},
                 "trajectory": obs.get("world_folder") or result.get("world_folder") or doc.get("world_folder"),
                 "save": result.get("save") or doc.get("save"),
@@ -41,8 +63,17 @@ def trial_observations():
                 "facilities": result.get("before_facilities"),
                 "citizen_ids": result.get("baseline_ids"),
                 "action": result.get("requested"),
+                "action_status": {"selected": result.get("requested"),
+                                   "submitted": result.get("submissions"),
+                                   "job_started": None, "job_completed": None,
+                                   "state_change_observed": bool(result.get("after_inventory") or result.get("after_orders"))},
             })
-    return rows
+    # Same source/time/save/observation is one observation; action attempts remain in actions.csv.
+    unique = {}
+    for row in rows:
+        key = (row["save"], tuple(row["time"] or ()), row["provenance"]["sha256"])
+        unique.setdefault(key, row)
+    return list(unique.values())
 
 
 def calibration_observations():
@@ -54,14 +85,32 @@ def calibration_observations():
             continue
         if doc.get("source") != "real_dfhack_read_only":
             continue
-        rows.append({"provenance": {"file": str(path.relative_to(ROOT)),
+        if not isinstance(doc.get("year"), int) or not isinstance(doc.get("year_tick"), int):
+            continue
+        normalized = {
+            "schema_version": "raw_dfhack_snapshot",
+            "source": doc.get("source"),
+            "time": {"year": doc.get("year"), "year_tick": doc.get("year_tick"),
+                     "absolute_ticks": None},
+            "population": {"current_citizen_ids": [u.get("id") for u in doc.get("citizens", []) if isinstance(u, dict)]},
+            "inventory": {"raw_items": doc.get("items", []), "by_type": None, "accessible_units": None},
+            "storage": {"barrels_total": None, "empty_unflagged_barrels": None,
+                        "drink_units_total": None, "drink_units_accessible": None},
+            "production": {"queued_orders": doc.get("orders", []), "ongoing_jobs": None,
+                            "completed_jobs": None},
+            "infrastructure": {"workshops": None}, "status": {"paused": doc.get("paused")},
+            "supported_actions": {"WAIT": True, "BREW": None, "MAKE_BARREL": None},
+            "unavailable": ["typed_inventory", "accessibility", "workshops", "job_history"]}
+        rows.append({"provenance": {"file": str(path.relative_to(ROOT)), "sha256": source_hash(path),
                                     "captured_at": doc.get("captured_at"),
                                     "source": doc.get("source")},
                      "trajectory": doc.get("world_folder"), "save": doc.get("save"),
                      "time": [doc.get("year"), doc.get("year_tick")],
-                     "observation": doc, "facilities": None,
+                     "observation": normalized, "raw_observation": doc, "facilities": None,
                      "citizen_ids": [u.get("id") for u in doc.get("citizens", []) if isinstance(u, dict)],
-                     "action": None})
+                     "action": None, "action_status": {"selected": None,
+                     "submitted": False, "job_started": None, "job_completed": None,
+                     "state_change_observed": False}})
     return rows
 
 
@@ -114,18 +163,24 @@ def main():
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
     with (OUT / "actions.csv").open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["provenance_file", "save", "trajectory", "time", "action", "result", "verified"])
+        writer = csv.DictWriter(f, fieldnames=["provenance_file", "source_sha256", "save", "trajectory", "time", "selected", "submitted", "accepted_or_designated", "job_started", "job_completed", "state_change_observed"])
         writer.writeheader()
         for row in rows:
-            writer.writerow({"provenance_file": row["provenance"]["file"], "save": row["save"],
+            status = row["action_status"]
+            writer.writerow({"provenance_file": row["provenance"]["file"], "source_sha256": row["provenance"]["sha256"], "save": row["save"],
                              "trajectory": row["trajectory"], "time": json.dumps(row["time"]),
-                             "action": json.dumps(row["action"]), "result": "WAIT observed" if row["action"] else "none",
-                             "verified": bool(row["action"])})
+                             "selected": json.dumps(status["selected"]),
+                             "submitted": json.dumps(status["submitted"]),
+                             "accepted_or_designated": "unknown",
+                             "job_started": "unknown", "job_completed": "unknown",
+                             "state_change_observed": status["state_change_observed"]})
     replay_rows = replay(rows)
     with (OUT / "policy_replay.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(replay_rows[0]) if replay_rows else ["policy"])
         writer.writeheader(); writer.writerows(replay_rows)
-    (OUT / "package_meta.json").write_text(json.dumps({"schema": "hermy_evidence_v1",
+    manifest = [{"file": row["provenance"]["file"], "sha256": row["provenance"]["sha256"]} for row in rows]
+    (OUT / "source_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (OUT / "package_meta.json").write_text(json.dumps({"schema": "hermy_evidence_v2",
         "offline_only": True, "observation_count": len(rows), "replay_count": len(replay_rows)}, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"observations": len(rows), "replays": len(replay_rows)}))
 
