@@ -4,6 +4,7 @@ import unittest
 from real_game.runner import (
     START, END, normalized_actions, parse_json, extended_observation,
     baseline_deaths, elapsed_game_ticks, IMPLEMENTED, DFHack, run, _write_trial,
+    portable_from_real,
 )
 
 
@@ -118,6 +119,39 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(obs["production"]["queued"]["BREW"], 2)
         self.assertEqual(obs["infrastructure"]["completed"]["FARM_TILES"], 4)
         self.assertTrue(obs["_approximation_warnings"])
+
+    def test_real_food_proxy_counts_meat_and_fish_without_plants(self):
+        snap = sample()
+        snap["source"] = "real_dfhack_read_only"
+        snap.update(world=True, map=True, fort=True, paused=True)
+        snap["items"].extend([
+            {"type": "MEAT", "units": 15, "forbidden": False,
+             "in_job": False, "rotten": False, "contained_stacks": 0},
+            {"type": "FISH", "units": 15, "forbidden": False,
+             "in_job": False, "rotten": False, "contained_stacks": 0},
+        ])
+        obs = portable_from_real(snap, {"still": 0, "carpenter": 0})
+        stock = obs["inventory"]["by_type"]
+        self.assertEqual(stock["FOOD"], {"total_units": 30, "unflagged_units": 30})
+        self.assertEqual(stock["PLANT"]["unflagged_units"], 10)
+        self.assertEqual(obs["inventory"]["food_proxy_source_types"], ["MEAT", "FISH"])
+        self.assertIn("food_edibility_and_reachability", obs["unavailable"])
+        self.assertFalse(obs["supported_actions"]["BREW"])
+
+    def test_food_proxy_preserves_food_item_type_and_forbidden_flags(self):
+        snap = sample()
+        snap["source"] = "real_dfhack_read_only"
+        snap.update(world=True, map=True, fort=True, paused=True)
+        snap["items"].extend([
+            {"type": "FOOD", "units": 3, "forbidden": False, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+            {"type": "FISH", "units": 4, "forbidden": True, "in_job": False,
+             "rotten": False, "contained_stacks": 0},
+        ])
+        obs = portable_from_real(snap, {"still": 1, "carpenter": 0})
+        self.assertEqual(obs["inventory"]["by_type"]["FOOD"],
+                         {"total_units": 7, "unflagged_units": 3})
+        self.assertEqual(obs["inventory"]["food_proxy_source_types"], ["FOOD", "FISH"])
 
     def test_death_vs_missing_is_distinct(self):
         result = baseline_deaths([90, 91, 92], sample())
