@@ -171,6 +171,7 @@ La evaluación usa por defecto `cpu_count - 2` procesos (`--procesos`). Cada gen
 |---|---|
 | `agente_ga.py` | el agente ganador en `combined_scarcity/hard`, autocontenido |
 | `agente_ga_multi.py` | la segunda versión, para todos los escenarios, autocontenida |
+| [`real/`](real/README.md) | adaptador para usar la segunda versión con el Dwarf Fortress real (sin probar aún con el juego abierto) |
 | `multi/politica_multi.py` | los 44 genes, operadores y política de la segunda versión |
 | `multi/trabajo_multi.py` | episodios de la segunda versión: simulación rápida y oficial |
 | `multi/evolucion_multi.py` | su evolución nocturna, selección y prueba final |
