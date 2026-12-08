@@ -1,0 +1,38 @@
+# Hermy real-game evidence package v1
+
+Generated offline from recorded files on the evidence branch. The builder never connects to DFHack and never changes a save.
+
+## What is verified
+
+- Eight recorded real observations were recovered: four read-only DFHack calibration snapshots from `simulator/results/measurements/` and four heuristic trial observations from `real_game/results/`. Their source paths and capture timestamps are retained in `observations.jsonl`.
+- `region3` and `test2` are separate trajectories. `region3` was an unsaved in-memory fortress state and has no active `world.sav`; it is not combined with `test2`.
+- `test2` is a verified copy of completed save `test1`. The heuristic selected `WAIT` on `test2` and completed one real 1200 tick transition: year 5 tick 17043 to 18243. The game paused again; IDs 80–86 remained present; inventory and manager orders were unchanged.
+- Manual setup on `test2` designated a Still and Carpenter's workshop. Both remained at build stage 0 with suspended construction jobs because materials were not attached. A tree chopping job was pending at the final paused observation. These are setup observations, not heuristic actions.
+
+## What remains unknown
+
+The adapter cannot prove path accessibility, edible food semantics for every item, completed-job history, worker assignment after a paused snapshot, or whether a manager order will complete. These values remain `null`, `unknown`, or are labeled as assumptions. Inventory flags are not treated as path accessibility.
+
+The existing policy replay can run `AdaptiveScorePolicyV1` against recorded portable observations. Policy-value replay is reported only if its checkpoint is present. `FinalHeuristicV2C`, `AgenteGA`, `AgenteGAMulti`, and real model-based MCTS are reported as unavailable or incompatible rather than receiving fabricated fields. See `policy_replay.csv`.
+
+## Ranked recommendations
+
+### Ariadna: heuristic and V2C
+
+1. **Highest impact / strong evidence:** expose completed and suspended workshop state plus job material blockers. The live setup had both workshops at stage 0 and two suspended construction jobs; the portable adapter reported workshops as unavailable.
+2. **High impact / strong evidence:** keep food, plants, drinks, seeds, barrels and wood as typed stock rows with explicit `accessible: unknown` and `in_job` counts. The real snapshots show 30 plants, 60 drinks, 15 barrels and 3 wood, but accessibility was not measured.
+3. **Medium impact / direct evidence:** preserve a durable pending-order belief and reconcile it against observed manager orders and inventory deltas. The verified WAIT cycle had zero orders and no inventory change, so no production completion should be inferred.
+
+### Ben: GA
+
+1. **Highest impact / strong evidence:** represent material availability and blocked construction jobs separately from designations. Quickfort accepted two workshop designations, yet both jobs stayed suspended because materials were unavailable to Buildingplan.
+2. **High impact / direct evidence:** add job type, suspend state, position and assigned-worker fields where visible; keep assignment unknown when absent. A pending `FellTree` job was visible, but completion and hauling were not.
+3. **Medium impact / direct evidence:** make gathering and construction actions produce explicit `submitted`, `started`, and `completed` states. The tree designation and workshop designations were accepted requests, not completed jobs.
+
+### Alondra: simulator reconstruction and model-based search
+
+1. **Highest impact / strong evidence:** model partial observability explicitly. Real DFHack did not expose path accessibility, completed-job history, or reliable workshop completion from a snapshot.
+2. **High impact / direct evidence:** separate construction queues and suspended jobs from production capacity. A workshop can exist in the building list while still being unusable at build stage 0.
+3. **Medium impact / strong evidence:** label model-based MCTS rollouts as approximate and mask actions using observed workshop capability. Do not use hidden simulator state as if it were a real observation.
+
+No production transition was verified in this package. Do not report the manual workshop setup or accepted tree designation as autonomous strategy success.
