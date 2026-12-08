@@ -1,4 +1,4 @@
-# Hermy real-game evidence package v1
+# Hermy real-game evidence package v2
 
 Generated offline from recorded files on the evidence branch. The builder never connects to DFHack and never changes a save. Source SHA-256 values are in `source_manifest.json`.
 
@@ -14,6 +14,18 @@ Generated offline from recorded files on the evidence branch. The builder never 
 The adapter cannot prove path accessibility, edible food semantics for every item, completed-job history, worker assignment after a paused snapshot, or whether a manager order will complete. These values remain `null`, `unknown`, or are labeled as assumptions. Inventory flags are not treated as path accessibility.
 
 The existing policy replay runs `AdaptiveScorePolicyV1` against all seven validated observations. `PolicyValuePolicy` was inspected but could not execute because CPU PyTorch is not installed in this environment. `FinalHeuristicV2C` is absent from this checkout; `AgenteGAMulti` is absent; `AgenteGA` and real model-based MCTS require fields not measured by these records. These are reported as unavailable or incompatible rather than receiving fabricated fields. See `policy_replay.csv`.
+
+## Replay status
+
+| Policy | Result on recorded observations | Reason |
+|---|---|---|
+| AdaptiveScorePolicyV1 | Executed on 7/7 | Only policy with a complete adapter |
+| PolicyValuePolicy | 0/7 | CPU `torch` dependency unavailable |
+| FinalHeuristicV2C | 0/7 | Frozen research-branch module absent |
+| AgenteGA / AgenteGAMulti | 0/7 | Required accessibility, production and environment fields unmeasured; multi-agent module absent |
+| Real model-based MCTS | 0/7 | No observation-conditioned surrogate binding |
+
+The replay rows distinguish selected, submitted, accepted/designated, started, completed and independently observed state change. The read-only WAIT previews are therefore not counted as real execution; only the `test2` 17043→18243 record is verified execution.
 
 ## Ranked recommendations
 
