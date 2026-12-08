@@ -1,7 +1,9 @@
 # Hermy: supervised Dwarf Fortress runs
 
-Status: source implemented, offline tests supplied, NOT verified on a live
-Hermy fortress. Use native Windows, DF 53.17 and DFHack 53.17-r1.
+Status: one REAL heuristic WAIT decision was verified on Hermy, with exact
+1,200-tick advancement and pause (see RESUME_HERMY.md). No real brewing/barrel
+completion or four-policy survival comparison has been established. Use native
+Windows, DF 53.17 and DFHack 53.17-r1.
 
 ## 1. Get code and run tests
 
@@ -80,7 +82,10 @@ workshop. These and appropriate workers and materials must exist in the real
 fortress. A submitted workorder is NOT a completed job.
 
 After verifying the first submission, a supervised run can optionally add
---advance-ticks 1200 --wall-timeout 60. Verify the real game is paused again.
+--advance-ticks 1200 --wall-timeout 600. A single real day took about seven
+minutes on Hermy; short tests and explicit pause verification are essential.
+Do not run 7-day native policy intervals unattended: implement bounded,
+restartable tick chunks first. Verify the real game is paused again.
 Always restore the same untouched baseline before changing strategies.
 
 ## 6. Optional GA site actions (operator-approved only)
