@@ -36,3 +36,54 @@ py -3.13 -m real_game.runner --policy heuristic --expected-save test2 --execute 
 ```
 
 `real_game/results/` is ignored by Git and holds local-only detailed logs. Never overwrite an existing result file or automatically repeat an uncertain submission. Do not claim production or multi-decision success yet.
+
+## Team work plan (2026-12-07 overnight)
+
+Keep the runtime of the loaded `test2` fortress under explicit human control.
+Codex may continue **offline code and tests** overnight, but do not run the game
+or issue DFHack mutations while unattended. The current snapshot is a handoff
+record, not a promise that the in-memory fortress survived a game restart.
+
+- **Alondra / Hermy runtime:** Own one immutable verified baseline, supervise
+  the existing `test2` manual setup, confirm completed workshops and wood
+  availability, then obtain one actual non-WAIT submission with its work-order,
+  job, inventory, game-clock, and pause evidence. Implement a resumable
+  chunked decision scheduler for policy-value/MCTS without changing their
+  native seven-day cadence. Preserve original policies and model hash.
+- **Ariadna / calibration and heuristic:** Write offline snapshot-based tests
+  for real-versus-sim inventory categories (MEAT/FISH/PLANT/DRINK), queued
+  orders, completed workshops, and starvation/brewing estimates. Prepare
+  a reproducible heuristic comparison on *the same saved baseline* and
+  document observations missing from DFHack. No new heuristic optimization
+  until at least one real non-WAIT action completes.
+- **Ben / GA and real actions:** Implement and mock-test GA's safe designation
+  mapping using explicit site-plan blueprints, inspect getplants/quickfort
+  dry-run and Buildingplan dependencies, and supply a save-bound action
+  compatibility report. Do not substitute unsupported actions or assume
+  designating trees/food yields completed jobs.
+
+Independent branches/PRs only. Tests must run offline before a PR; do not merge
+untested integration features into `main`. Never alter the original baseline
+or use a different fortress for purportedly paired comparisons.
+
+### Next completion gates
+
+1. Hermy: confirm game version, save identity, seven original IDs, and pause.
+2. Real game: at least one completed workshop, then a genuine BREW or MAKE_BARREL
+   decision (policy-selected), followed by an observable manager-order change.
+3. Verification: observe whether a dwarf actually starts/completes that job and
+   whether the expected item stock changes; label unverified steps accurately.
+4. All four policies: pass read-only previews; GA's extended actions and MCTS's
+   reconstructed model remain explicitly approximate.
+5. Fair experiments: only after the environment is repeatable, create four
+   verified copies of one **identical** post-setup baseline, record identities
+   and hashes, and run short supervised trials.
+
+### Performance and failure policy
+
+A verified 1,200-tick day took approximately seven minutes on Hermy. Seven-day
+policy intervals could require roughly 49 minutes even before failures.
+Do not attempt 84/168-day real benchmarks overnight. Improve performance and
+save/restoration reproducibility first. No automatic retry after a freeze,
+uncertain submission, or uncertain time advancement; inspect the live fortress
+and journal manually before resuming.
