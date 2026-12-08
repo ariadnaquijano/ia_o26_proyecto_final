@@ -2,7 +2,7 @@
 
 This runner uses the REAL Windows game via DFHack; it never calls the simulator's step() to execute real actions.
 
-STATUS: Source committed; NOT verified against a live game. The previous simulator results remain simulator-only.
+STATUS: Hermy verified one real heuristic WAIT decision with exactly 1,200 in-game ticks advanced and a paused end state (see RESUME_HERMY.md). No live non-WAIT production completion or four-policy survival comparison has been verified. Previous simulator scores remain simulator-only.
 
 ## Setup
 
@@ -65,3 +65,18 @@ Follow **[HERMY_RUN.md](HERMY_RUN.md)** for the exact safe sequence,
 including read-only previews, a bounded one-step smoke test, site plans for GA
 and per-step recovery logs. Do not start unattended trials before validating
 pause, save identity and actual inventory/job changes on Hermy.
+
+## Evidence boundary and observation improvement
+
+The live DFHack inventory contains distinct `MEAT` and `FISH` item types, while
+portable policies expect `FOOD`. The runner derives a transparent `FOOD` proxy
+from separately observed food item types, without combining `PLANT`; the derived
+field does **not** establish edibility or path accessibility. Offline regression
+coverage was added. Hermy must verify this against its own snapshots before
+using policy outputs as survival evidence.
+
+Real-game decision cadence is 1 day for heuristic/GA and 7 days for policy-value
+and model-based MCTS. Current bounded advancements cannot safely execute an
+entire 7-day interval on Hermy at the recorded ~7 minutes per in-game day.
+Implement restartable tick chunks and independent per-chunk verification
+before longer trials. Do not silently change the pretrained policy cadence.
