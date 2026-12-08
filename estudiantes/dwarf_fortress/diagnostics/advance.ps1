@@ -19,8 +19,23 @@ function Invoke-DfLua([string]$Code) {
 }
 
 function Get-State {
-    $code = 'print(require[[json]].encode({world=dfhack.isWorldLoaded(),map=dfhack.isMapLoaded(),fort=dfhack.world.isFortressMode(),paused=dfhack.world.ReadPauseState(),save=df.global.world.cur_savegame.save_dir,year=df.global.cur_year,tick=df.global.cur_year_tick,frame=df.global.world.frame_counter}))'
+    $code = 'local f=dfhack.gui.getCurFocus(true);print(require[[json]].encode({world=dfhack.isWorldLoaded(),map=dfhack.isMapLoaded(),fort=dfhack.world.isFortressMode(),paused=dfhack.world.ReadPauseState(),save=df.global.world.cur_savegame.save_dir,year=df.global.cur_year,tick=df.global.cur_year_tick,frame=df.global.world.frame_counter,focus=table.concat(f,[[/]])}))'
     return (Invoke-DfLua $code | ConvertFrom-Json)
+}
+
+function Ensure-AdvanceableScreen($state) {
+    if ($state.focus -eq 'dwarfmode/Options') {
+        # The native Save/Quit menu keeps the simulation paused even when
+        # df.global.pause_state is cleared. Send the real LEAVESCREEN event
+        # through DFHack instead of relying on OS-level keystrokes.
+        Invoke-DfLua "local gui=require[[gui]];gui.simulateInput(dfhack.gui.getCurViewscreen(),[[LEAVESCREEN]])" | Out-Null
+        Start-Sleep -Milliseconds 250
+        $state = Get-State
+    }
+    if ($state.focus -match 'dwarfmode/Options') {
+        throw 'Game is in the native Save/Quit menu; could not return to dwarfmode'
+    }
+    return $state
 }
 
 $before = Get-State
@@ -28,6 +43,7 @@ if (-not ($before.world -and $before.map -and $before.fort -and $before.paused))
     throw 'A loaded, paused Fortress Mode game is required'
 }
 if ($before.save -ne $ExpectedSave) { throw "Unexpected save: $($before.save)" }
+$before = Ensure-AdvanceableScreen $before
 
 $game = @(Get-CimInstance Win32_Process -Filter "Name = 'Dwarf Fortress.exe'")
 if ($game.Count -ne 1 -or $game[0].ExecutablePath -ne (Join-Path $DfRoot 'Dwarf Fortress.exe')) {
@@ -44,6 +60,7 @@ try {
     do {
         Start-Sleep -Milliseconds 500
         $after = Get-State
+        $after = Ensure-AdvanceableScreen $after
         if (-not $after.paused -or $after.year -ne $before.year -or $after.tick -ne $before.tick) {
             $started = $true
         }
