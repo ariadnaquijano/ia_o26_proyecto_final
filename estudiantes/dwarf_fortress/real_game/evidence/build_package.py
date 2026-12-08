@@ -134,6 +134,12 @@ def replay(rows):
                      ("AgenteGAMulti", "unavailable: requires extended simulator observation", None),
                      ("RealModelBasedMCTS", "unavailable: requires surrogate simulator state", None)])
     output = []
+    missing = {
+        "FinalHeuristicV2C": ["research branch policy module"],
+        "AgenteGA": ["storage.drink_units_accessible", "storage.empty_available", "production.queued/running", "environment.difficulty"],
+        "AgenteGAMulti": ["multi-agent policy module", "storage.drink_units_accessible", "production.queued/running"],
+        "RealModelBasedMCTS": ["surrogate simulator binding", "belief state", "job timing"],
+    }
     for row in rows:
         for name, status, policy in policies:
             requested = ""
@@ -150,6 +156,9 @@ def replay(rows):
                            "save": row["save"], "trajectory": row["trajectory"],
                            "time": json.dumps(row["time"]), "policy": name,
                            "status": status, "requested_action": requested,
+                           "native_decision_cadence": "1 day" if name != "PolicyValuePolicy" else "checkpoint-defined",
+                           "missing_input_fields": "; ".join(missing.get(name, [])),
+                           "approximation_level": "none: recorded portable fields" if name == "AdaptiveScorePolicyV1" else "none: unavailable",
                            "game_supported_actions": json.dumps((row["observation"] or {}).get("supported_actions", {}), separators=(",", ":")),
                            "executable": "unknown: capability/resource fields incomplete",
                            "reason": reason})
