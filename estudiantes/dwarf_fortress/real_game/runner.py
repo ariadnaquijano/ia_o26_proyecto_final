@@ -180,17 +180,28 @@ class DFHack:
         script = TEAM / "diagnostics" / "advance.ps1"
         if not script.is_file():
             raise FileNotFoundError(script)
+        # Keep the native policy interval intact while limiting each real-game
+        # watchdog invocation to the verified Hermy chunk size. A seven-day
+        # policy interval is therefore seven independently verified chunks,
+        # not one long unpause.
+        chunk_limit = TICKS_PER_DAY
+        remaining = ticks
+        outputs = []
         try:
-            p = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                 "-File", str(script), "-Ticks", str(ticks),
-                 "-WallTimeoutSeconds", str(wall_seconds),
-                 "-DfRoot", str(self.root), "-ExpectedSave", expected_save],
-                capture_output=True, text=True, timeout=wall_seconds + 40,
-                encoding="utf-8", errors="replace")
-            if p.returncode:
-                raise RuntimeError("Bounded advancement failed: " + (p.stdout + p.stderr)[-800:])
-            return p.stdout.strip()
+            while remaining:
+                chunk = min(chunk_limit, remaining)
+                p = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                     "-File", str(script), "-Ticks", str(chunk),
+                     "-WallTimeoutSeconds", str(wall_seconds),
+                     "-DfRoot", str(self.root), "-ExpectedSave", expected_save],
+                    capture_output=True, text=True, timeout=wall_seconds + 40,
+                    encoding="utf-8", errors="replace")
+                if p.returncode:
+                    raise RuntimeError("Bounded advancement failed: " + (p.stdout + p.stderr)[-800:])
+                outputs.append(p.stdout.strip())
+                remaining -= chunk
+            return "\n".join(outputs)
         finally:
             # Failure to verify the pause is an explicit unsafe abort. Never
             # silently continue if the game may still be running.
@@ -506,6 +517,11 @@ def run(args):
             _write_trial(path, record)
             if unsupported:
                 break
+    except KeyboardInterrupt as exc:
+        unsafe = True
+        results.append({"error": "KeyboardInterrupt", "status": "aborted"})
+        record["stop_reason"] = "operator_interrupt_during_uncertain_stage"
+        raise
     except Exception as exc:
         unsafe = True
         results.append({"error": str(exc), "status": "aborted"})
