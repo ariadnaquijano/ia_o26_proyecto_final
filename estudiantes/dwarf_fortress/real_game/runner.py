@@ -325,6 +325,30 @@ def select_policy(name, obs, snapshot, facilities, baseline_clock, checkpoint, m
     raise ValueError(name)
 
 
+def portable_from_real(snapshot, facilities):
+    """Translate separately observed real food categories to one simulator FOOD proxy.
+
+    Dwarf Fortress reports MEAT/FISH as distinct item types while the
+    simulator's policy contracts expect FOOD. This is a measured count of
+    unflagged item-stack units, not a verified count of edible/reachable meals.
+    Keep PLANT separate to avoid double counting brewable crops.
+    """
+    obs = from_real_snapshot(snapshot)
+    stock = obs["inventory"]["by_type"]
+    if stock is not None:
+        ingredients = ("FOOD", "MEAT", "FISH", "EGG", "CHEESE", "PREPARED_FOOD")
+        present = [k for k in ingredients if k in stock]
+        if present:
+            stock["FOOD"] = {
+                "total_units": sum(stock[k]["total_units"] for k in present),
+                "unflagged_units": sum(stock[k]["unflagged_units"] for k in present),
+            }
+            obs["inventory"]["food_proxy_source_types"] = present
+            if "food_edibility_and_reachability" not in obs["unavailable"]:
+                obs["unavailable"].append("food_edibility_and_reachability")
+    return real_supported_actions(obs, facilities)
+
+
 def real_supported_actions(observation, facilities):
     """Do not advertise production when its real workshop is missing."""
     actions = observation["supported_actions"]
@@ -399,7 +423,7 @@ def run(args):
     facilities = cli.facilities()
     baseline_clock = status["year"] * TICKS_PER_YEAR + status["tick"]
     original_ids = [u["id"] for u in snapshot["citizens"]]
-    obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
+    obs = portable_from_real(snapshot, facilities)
     policy, features, model_type = select_policy(
         args.policy, obs, snapshot, facilities, baseline_clock,
         args.checkpoint, args.mcts_simulations, args.allow_approximation)
@@ -428,7 +452,7 @@ def run(args):
             if snapshot.get("world_folder") != baseline_world:
                 raise RuntimeError("World changed during experiment")
             facilities = cli.facilities()
-            obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
+            obs = portable_from_real(snapshot, facilities)
             if args.policy == "ga":
                 features = extended_observation(snapshot, facilities, baseline_clock)
             else:
@@ -488,7 +512,7 @@ def run(args):
                 entry["verification_note"] = "Only workorder invocation verified; job start/completion unverified"
                 after_facilities = cli.facilities()
                 entry["after_facilities"] = after_facilities
-                next_portable = real_supported_actions(from_real_snapshot(after), after_facilities)
+                next_portable = portable_from_real(after, after_facilities)
                 entry["next_observation"] = next_portable
                 _write_trial(path, record)
                 if args.advance_ticks and entry["advanced_ticks"] != args.advance_ticks:
