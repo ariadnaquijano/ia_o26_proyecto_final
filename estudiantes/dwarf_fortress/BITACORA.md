@@ -6,6 +6,7 @@ Lo que ya queda en GitHub (commits, PRs, issues) no hace falta copiarlo aquí.
 No subas caras ni datos personales: el repo es público.
 
 | fecha | login | qué hice | evidencia |
+| --- | --- | --- | --- |
 | 2026-11-19 | alo54 | Busqué y comparé ideas para el proyecto final de Inteligencia Artificial. | [Imagen 1](https://drive.google.com/file/d/1G1sbBnXiEts-_6aJhXcu6GAxG3AxqYoO/view) |
 | 2026-11-20 | ariadnaquijano | Organicé las siete propuestas iniciales en un documento comparativo elaborado con apoyo de ChatGPT, considerando su viabilidad, complejidad y potencial académico. Compartí el documento con el equipo para facilitar la discusión y selección de la propuesta inicial. | evidencia/ariadnaquijano/2026-11-20-ranking-propuestas.pdf |
 | 2026-11-20 | ariadnaquijano | Creé el repositorio original del equipo para comenzar a organizar el desarrollo del proyecto. | https://github.com/ariadnaquijano/Proyecto-Final-IA |
