@@ -12,12 +12,19 @@ from that directory brought up the game and client connection.
 
 ## Baseline
 
-The remote history contains observations, action records, and source hashes,
-but no Hermy fortress save. The original `region3` embark was never saved as
-an active fortress according to [the Hermy handoff](RESUME_HERMY.md). The
-later `test2` copy was a different embark. Silvia's standard save location
-under `%APPDATA%\Bay 12 Games\Dwarf Fortress\save` initially held only an empty
-`current` directory.
+Hermy's recovered `test2` save is in commit `9b98b30` on
+`origin/codex/real-experiment-integration-20261208`, under
+`real_game/test_worlds/test2/`. All 17 files were copied from the Git blobs
+into Silvia's AppData save folder and verified byte for byte. The trial copy
+is named `test2`. Its initial `world.sav` SHA-256 is
+`14D27827A2B1399DC7798B6E1B214E897D111CEAA1BC7958098BF9938F38990A`.
+The source blobs remain the baseline. The initial copy manifest is stored
+locally in `real_game/results/silvia_test2_copy_manifest.json`.
+
+`test2` came from `test1` and is a different embark from `region3`, as
+recorded in the [Hermy handoff](RESUME_HERMY.md). The later `autosave 2`
+state has a different hash and its clock, inventory and workshop state do
+not establish the contents of this copy. Verify those after loading `test2`.
 
 For a new Silvia baseline, save the paused starting fortress and return to
 the title menu. Preserve the saved baseline and use
