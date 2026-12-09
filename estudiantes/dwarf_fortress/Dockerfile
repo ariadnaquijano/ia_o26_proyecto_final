@@ -22,6 +22,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Modelos fuera del repositorio, como pide el curso y exige el evaluador.
 # Red de Ariadna: se descarga de la Release y se verifica su SHA-256.
 ARG RELEASE=https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/download/neural-network-v3
+ARG ALONDRA_RELEASE=https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/download/alondra-models-v1
 RUN mkdir -p $ARTEFACTOS/modelos/neural_network $ARTEFACTOS/policy_value \
     && curl -fsSL -o $ARTEFACTOS/modelos/neural_network/mlp_v3_relative.pt $RELEASE/mlp_v3_relative.pt \
     && curl -fsSL -o $ARTEFACTOS/modelos/neural_network/normalization_v3_relative.json $RELEASE/normalization_v3_relative.json \
@@ -30,10 +31,12 @@ RUN mkdir -p $ARTEFACTOS/modelos/neural_network $ARTEFACTOS/policy_value \
        3a362941f4317788f3cabd2bd0837082729a3be2b246dfa3963741a056e42cec $ARTEFACTOS/modelos/neural_network/normalization_v3_relative.json \
        | sha256sum -c -
 
-COPY . .
-# Red policy-value de Alondra: viene en el repo (artifacts/).
-RUN cp artifacts/policy_value/model.pt $ARTEFACTOS/policy_value/model.pt \
-    && echo "f5869834839fbf32a3794fa4f2d480b77ad61806391dc927848e7a36452c4fd5  $ARTEFACTOS/policy_value/model.pt" \
+# Alondra Policy-Value model, also used as the prior/value model in Neural-guided MCTS.
+RUN curl -fsSL -o $ARTEFACTOS/policy_value/model.pt $ALONDRA_RELEASE/alondra-policy-value-model.pt \
+    && printf '%s  %s\n' \
+       f5869834839fbf32a3794fa4f2d480b77ad61806391dc927848e7a36452c4fd5 $ARTEFACTOS/policy_value/model.pt \
        | sha256sum -c -
+
+COPY . .
 
 CMD ["python", "main.py", "finales"]
