@@ -219,9 +219,26 @@ Durante el desarrollo identificamos diferencias importantes entre las observacio
 
 Estas diferencias motivaron el desarrollo de adaptadores y mecanismos de validación específicos para la integración con el videojuego.
 
-<!-- PENDIENTE: incorporar la arquitectura definitiva de integración, las estrategias ejecutadas en Dwarf Fortress, los resultados de las pruebas reales y el alcance de las acciones verificadas. -->
+El sistema de integración permite consultar el estado de la fortaleza, transformar las observaciones al formato requerido por cada estrategia, seleccionar acciones, enviar órdenes mediante DFHack y avanzar el tiempo del videojuego de manera controlada.
+
+Se implementó la integración de cuatro enfoques: heurística, Policy-Value, MCTS y algoritmo genético. Para MCTS fue necesario utilizar un modelo aproximado del estado del juego, debido a que DFHack no proporciona toda la información disponible en el simulador.
+
+### Resultados de las pruebas reales
+
+- **Heurística:** se verificaron tres decisiones consecutivas de espera, correspondientes a tres días del videojuego. Los siete enanos originales permanecieron vivos y los inventarios se mantuvieron estables.
+- **Algoritmo genético multiescenario:** se verificó la interacción con el videojuego mediante la consulta de observaciones, selección de acciones, designaciones y avance controlado del tiempo. El registro del 9 de diciembre a las 07:42 contiene 39 ciclos con observaciones posteriores y un ciclo adicional cuyo avance todavía no estaba confirmado.
+
+La evidencia experimental y las instrucciones de integración se encuentran en [real_game](real_game/README.md) y [real_game/evidence](real_game/evidence/).
+
+Las pruebas reales permiten verificar el funcionamiento de la integración, pero no constituyen una evaluación completa de supervivencia ni garantizan que todas las órdenes enviadas hayan finalizado correctamente.
 
 Los resultados de supervivencia obtenidos en simulación no constituyen evidencia de supervivencia en Dwarf Fortress.
+
+## Demostración
+
+El siguiente video documenta la ejecución del agente en Dwarf Fortress mediante DFHack.
+
+[Video de demostración](https://youtu.be/E4iwAs2S2i0)
 
 ## Cómo correrlo
 
