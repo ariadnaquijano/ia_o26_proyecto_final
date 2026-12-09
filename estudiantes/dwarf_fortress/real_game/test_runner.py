@@ -119,6 +119,38 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(obs["infrastructure"]["completed"]["FARM_TILES"], 4)
         self.assertTrue(obs["_approximation_warnings"])
 
+    def test_multiscenario_preview_uses_adapter_and_records_constraints(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from real_game.runner import main
+
+        team = Path(__file__).resolve().parents[1]
+        fixture = team / "ga" / "real" / "captura_ejemplo.json"
+        capture = json.loads(fixture.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as directory, patch("real_game.runner.DFHack") as dfhack:
+            client = dfhack.return_value
+            client.status.return_value = {
+                "save": "trial", "paused": True,
+                "year": capture["year"], "tick": capture["year_tick"],
+            }
+            client.snapshot.return_value = capture
+            client.facilities.return_value = {}
+            client.jobs.return_value = {"jobs": [], "truncated": False}
+            client.ga_details.return_value = {
+                "libres": 7, "adultos": 7, "trabajos_truncados": False,
+            }
+            out = Path(directory) / "preview.json"
+            main(["--policy", "ga_multi", "--allow-approximation", "--df-root", "unused",
+                  "--out", str(out)])
+            result, = json.loads(out.read_text(encoding="utf-8"))["results"]
+            self.assertEqual(result["model_type"], "multiscenario_evolved_genome_real_adapter")
+            self.assertTrue(result["observation"]["real"]["completo"])
+            self.assertTrue(result["policy_constraints"])
+            self.assertFalse(out.with_suffix(".adapter.json").exists())
+            client.submit_batch.assert_not_called()
+
     def test_death_vs_missing_is_distinct(self):
         result = baseline_deaths([90, 91, 92], sample())
         self.assertEqual(result["confirmed_dead"], [91])
