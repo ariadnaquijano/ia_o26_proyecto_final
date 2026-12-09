@@ -7,6 +7,7 @@ results should be claimed without running this against the installed game.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -34,6 +35,28 @@ POLICY_DAYS = {"heuristic": 1, "policy_value": 7, "mcts": 7, "ga": 1,
                "ga_multi": DECISION_DAYS}
 START = "DF_REAL_BEGIN"
 END = "DF_REAL_END"
+_VERBOSE = False
+_COLORS = {"purple": "\033[95m", "cyan": "\033[96m", "green": "\033[92m",
+           "yellow": "\033[93m", "red": "\033[91m", "reset": "\033[0m"}
+
+
+def demo(message, color="cyan"):
+    if not _VERBOSE:
+        return
+    enabled = sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    prefix = _COLORS[color] if enabled else ""
+    suffix = _COLORS["reset"] if enabled else ""
+    print(f"{prefix}{message}{suffix}", flush=True)
+
+
+@contextmanager
+def demo_command(label, command):
+    demo(f"DFHack → {label}: {' '.join(map(str, command))}", "cyan")
+    try:
+        yield
+    except Exception as exc:
+        demo(f"DFHack error: {exc}", "red")
+        raise
 STATUS_LUA = (
     'local s={world=dfhack.isWorldLoaded(),map=dfhack.isMapLoaded(),'
     'fort=dfhack.world.isFortressMode(),paused=dfhack.world.ReadPauseState()};'
@@ -89,9 +112,11 @@ class DFHack:
             raise FileNotFoundError(self.exe)
 
     def call(self, *args, timeout=30):
-        p = subprocess.run([str(self.exe), *map(str, args)],
-                           cwd=self.root, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout)
+        command = [str(self.exe), *map(str, args)]
+        with demo_command("request", command):
+            p = subprocess.run(command, cwd=self.root, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=timeout)
+        demo(f"DFHack response (exit {p.returncode}): {(p.stdout + p.stderr).strip()}", "cyan")
         if p.returncode or "stack traceback:" in (p.stdout + p.stderr) or "(lua command):" in (p.stdout + p.stderr):
             raise RuntimeError("DFHack returned an error: " + (p.stdout + p.stderr)[-800:])
         return p.stdout
@@ -198,6 +223,7 @@ class DFHack:
             while remaining:
                 chunk = min(chunk_limit, remaining)
                 print(f"  Tick checkpoint {ticks - remaining}/{ticks}", flush=True)
+                demo(f"Watchdog started for {chunk} ticks, wall limit {wall_seconds}s", "yellow")
                 p = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                      "-File", str(script), "-Ticks", str(chunk),
@@ -205,6 +231,8 @@ class DFHack:
                      "-DfRoot", str(self.root), "-ExpectedSave", expected_save],
                     cwd=self.root, capture_output=True, text=True, timeout=wall_seconds + 40,
                     encoding="utf-8", errors="replace")
+                demo(f"Watchdog response (exit {p.returncode}): {p.stdout.strip()} "
+                     f"{p.stderr.strip()}", "cyan" if p.returncode == 0 else "red")
                 if p.returncode:
                     raise RuntimeError("Bounded advancement failed: " + (p.stdout + p.stderr)[-800:])
                 outputs.append(p.stdout.strip())
@@ -459,6 +487,7 @@ def run(args):
               "results": results, "unsafe_abort": False, "status": "in_progress"}
     _write_trial(path, record)
     print(f"{args.policy} | {status['save']} | {args.steps} decision(s) | {path}", flush=True)
+    run_started = time.monotonic()
     try:
         for step in range(args.steps):
             pre = cli.status()
@@ -502,10 +531,23 @@ def run(args):
                 entry["before_ga_details"] = details
             _write_trial(path, record)
             actions_label = ", ".join(f"{a['type']} x{a['quantity']}" for a in requested)
+            demo(f"Decision {step + 1}/{args.steps} | year {pre['year']} tick {pre['tick']} "
+                 f"| elapsed game days {features.get('time', {}).get('day', 0)}", "purple")
+            demo(f"Original dwarves alive: {len(original_ids) - len(entry['snapshot_deaths']['confirmed_dead'])}/"
+                 f"{len(original_ids)}; resources {entry['before_inventory']}", "cyan")
+            demo(f"Infrastructure completed {facilities}; pending {features.get('infrastructure', {}).get('pending', {})}", "cyan")
+            if adapter is not None:
+                demo(f"GA genome evaluation: fixed AgenteGAMulti genome; no numeric fitness score is computed", "purple")
+                demo(f"GA selected: {actions_label}", "purple")
+                for blocked in policy.bloqueos:
+                    demo(f"Blocked {blocked['accion']}: {blocked['falta']}", "yellow")
+                demo(f"Production orders {entry['before_orders']}; observed jobs "
+                     f"{entry['before_ga_details'].get('trabajos', [])}", "cyan")
             print(f"[{step + 1}/{args.steps}] year {pre['year']} tick {pre['tick']} | "
                   f"{actions_label} | stock {entry['before_inventory']}", flush=True)
             if args.execute:
                 if unsupported:
+                    demo(f"Unsupported actions: {unsupported}", "yellow")
                     entry["status"] = "blocked_unsupported_action"
                     record["stop_reason"] = entry["status"]
                     _write_trial(path, record)
@@ -514,6 +556,7 @@ def run(args):
                 _write_trial(path, record)
                 entry["submissions"] = cli.submit_batch(requested, args.expected_save,
                                                          site_actions=site_actions)
+                demo(f"Action results: {json.dumps(entry['submissions'], ensure_ascii=False)}", "green")
                 entry["status"] = "submitted_not_verified_completed"
                 _write_trial(path, record)
                 if adapter is not None:
@@ -553,6 +596,9 @@ def run(args):
                     next_features = adapter.observar(after, after_details)
                     entry["after_ga_details"] = after_details
                     entry["next_ga_observation"] = next_features
+                    demo(f"Production orders after interval: {after.get('orders')}; "
+                         f"jobs {after_details['trabajos']}", "green")
+                    demo(f"Infrastructure after interval: {after_facilities}", "green")
                 callback = getattr(policy, "observe_transition", None)
                 if callable(callback):
                     callback(features, requested if len(requested) > 1 else requested[0],
@@ -563,6 +609,8 @@ def run(args):
                                               "workorder submission does not prove job completion")
                 print(f"  Paused after {entry['advanced_ticks']} ticks | "
                       f"stock {entry['after_inventory']}", flush=True)
+                demo(f"Decision complete | actual ticks {entry['advanced_ticks']} | "
+                     f"wall runtime {time.monotonic() - run_started:.1f}s", "green")
             _write_trial(path, record)
             if unsupported:
                 break
@@ -572,6 +620,7 @@ def run(args):
         record["stop_reason"] = "operator_interrupt_during_uncertain_stage"
         raise
     except Exception as exc:
+        demo(f"Experiment error: {exc}", "red")
         unsafe = True
         results.append({"error": str(exc), "status": "aborted"})
         record["stop_reason"] = str(exc)
@@ -588,6 +637,7 @@ def run(args):
 
 
 def main(argv=None):
+    global _VERBOSE
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--policy", required=True, choices=sorted(POLICY_DAYS))
     ap.add_argument("--df-root", default=os.environ.get("DF_ROOT"))
@@ -602,12 +652,15 @@ def main(argv=None):
     ap.add_argument("--site-plan", help="Operator-approved site action plan JSON (GA)")
     ap.add_argument("--site-ledger", help="Durable cursor ledger, new file after each save reset")
     ap.add_argument("--ga-journal", help="Persistent ga_multi order journal")
+    ap.add_argument("--verbose", "--demo", action="store_true",
+                    help="Print live observations, DFHack commands and results")
     ap.add_argument("--steps", type=int, default=1)
     ap.add_argument("--advance-ticks", type=int, default=0)
     ap.add_argument("--wall-timeout", type=int, default=60)
     ap.add_argument("--mcts-simulations", type=int, default=8)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    _VERBOSE = args.verbose
     if not args.df_root:
         ap.error("Set DF_ROOT or provide --df-root")
     if not 1 <= args.mcts_simulations <= 32:
