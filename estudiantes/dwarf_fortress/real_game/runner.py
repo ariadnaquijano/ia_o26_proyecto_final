@@ -424,7 +424,8 @@ def run(args):
     adapter = None
     adapter_path = path.with_suffix(".adapter.json")
     if args.policy == "ga_multi":
-        if adapter_path.exists() or adapter_path.with_suffix(".json.tmp").exists():
+        adapter_path = Path(args.ga_journal) if args.ga_journal else adapter_path
+        if not args.ga_journal and (adapter_path.exists() or adapter_path.with_suffix(".json.tmp").exists()):
             raise FileExistsError("Use a new adapter journal path: " + str(adapter_path))
         adapter = AdaptadorReal(adapter_path, solo_lectura=not args.execute)
         def supports_action(kind, qty):
@@ -600,6 +601,7 @@ def main(argv=None):
     ap.add_argument("--checkpoint", help="Optional policy_value checkpoint")
     ap.add_argument("--site-plan", help="Operator-approved site action plan JSON (GA)")
     ap.add_argument("--site-ledger", help="Durable cursor ledger, new file after each save reset")
+    ap.add_argument("--ga-journal", help="Persistent ga_multi order journal")
     ap.add_argument("--steps", type=int, default=1)
     ap.add_argument("--advance-ticks", type=int, default=0)
     ap.add_argument("--wall-timeout", type=int, default=60)
