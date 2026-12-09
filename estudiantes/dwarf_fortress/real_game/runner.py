@@ -22,12 +22,16 @@ sys.path.insert(0, str(TEAM / "simulator"))
 from dwarf_sim.real_probe import probe_game  # noqa: E402
 from dwarf_sim.portable import from_real_snapshot  # noqa: E402
 from real_game.site_actions import SiteActions  # noqa: E402
+from ga.real.agente_ga_real import (  # noqa: E402
+    AdaptadorReal, AgenteGAReal, DECISION_DAYS, LUA_EXTRA,
+)
 
 TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = 403200
 # Only these workorders have historical production evidence in the repository.
 IMPLEMENTED = frozenset(("WAIT", "BREW", "MAKE_BARREL"))
-POLICY_DAYS = {"heuristic": 1, "policy_value": 7, "mcts": 7, "ga": 1}
+POLICY_DAYS = {"heuristic": 1, "policy_value": 7, "mcts": 7, "ga": 1,
+               "ga_multi": DECISION_DAYS}
 START = "DF_REAL_BEGIN"
 END = "DF_REAL_END"
 STATUS_LUA = (
@@ -123,6 +127,9 @@ class DFHack:
                            encoding="utf-8", errors="replace", timeout=30)
         return parse_json(p.stdout, p.stderr, p.returncode)
 
+    def ga_details(self):
+        return parse_json(self.call("lua", LUA_EXTRA))
+
     def require_paused_copy(self, expected_save):
         x = self.status()
         if x.get("save") != expected_save or x.get("paused") is not True:
@@ -190,6 +197,7 @@ class DFHack:
         try:
             while remaining:
                 chunk = min(chunk_limit, remaining)
+                print(f"  Tick checkpoint {ticks - remaining}/{ticks}", flush=True)
                 p = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
                      "-File", str(script), "-Ticks", str(chunk),
@@ -380,6 +388,8 @@ def run(args):
         raise ValueError("Multiple steps must preserve the policy native decision cadence")
     if args.execute and (not args.allow_mutation or not args.authorized_copy or not args.expected_save):
         raise RuntimeError("Execution requires --allow-mutation --authorized-copy --expected-save")
+    if args.policy == "ga_multi" and not args.allow_approximation:
+        raise RuntimeError("GA requires --allow-approximation: real observations differ from training")
     if args.execute and args.policy in ("ga", "mcts") and not args.allow_approximation:
         raise RuntimeError("Refusing to execute an approximate policy without explicit consent")
     if args.execute and args.advance_ticks > 10000:
@@ -411,9 +421,21 @@ def run(args):
     baseline_clock = status["year"] * TICKS_PER_YEAR + status["tick"]
     original_ids = [u["id"] for u in snapshot["citizens"]]
     obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
-    policy, features, model_type = select_policy(
-        args.policy, obs, snapshot, facilities, baseline_clock,
-        args.checkpoint, args.mcts_simulations, args.allow_approximation)
+    adapter = None
+    adapter_path = path.with_suffix(".adapter.json")
+    if args.policy == "ga_multi":
+        if adapter_path.exists() or adapter_path.with_suffix(".json.tmp").exists():
+            raise FileExistsError("Use a new adapter journal path: " + str(adapter_path))
+        adapter = AdaptadorReal(adapter_path, solo_lectura=not args.execute)
+        policy = AgenteGAReal(
+            lambda kind, qty: kind in IMPLEMENTED or
+            (site_actions is not None and site_actions.supported(kind, qty)))
+        features = adapter.observar(snapshot, cli.ga_details())
+        model_type = "multiscenario_evolved_genome_real_adapter"
+    else:
+        policy, features, model_type = select_policy(
+            args.policy, obs, snapshot, facilities, baseline_clock,
+            args.checkpoint, args.mcts_simulations, args.allow_approximation)
     if model_type == "original_portable":
         # Advertise only verified workshop availability. Do not mutate the
         # canonical read-only portable adapter module.
@@ -427,9 +449,13 @@ def run(args):
               "verified_real_survival": False, "policy": args.policy,
               "execute": args.execute, "save": status["save"],
               "world_folder": baseline_world,
+              "df_version": snapshot.get("df_version"),
+              "dfhack_version": snapshot.get("dfhack_version"),
+              "requested_steps": args.steps, "ticks_per_decision": args.advance_ticks,
               "embark_selection": "manual_before_fortress_mode",
               "results": results, "unsafe_abort": False, "status": "in_progress"}
     _write_trial(path, record)
+    print(f"{args.policy} | {status['save']} | {args.steps} decision(s) | {path}", flush=True)
     try:
         for step in range(args.steps):
             pre = cli.status()
@@ -440,7 +466,10 @@ def run(args):
                 raise RuntimeError("World changed during experiment")
             facilities = cli.facilities()
             obs = real_supported_actions(from_real_snapshot(snapshot), facilities)
-            if args.policy == "ga":
+            if adapter is not None:
+                details = cli.ga_details()
+                features = adapter.observar(snapshot, details)
+            elif args.policy == "ga":
                 features = extended_observation(snapshot, facilities, baseline_clock)
             else:
                 features = obs
@@ -465,10 +494,17 @@ def run(args):
                      "before_inventory": inventory_summary(snapshot),
                      "status": "pending_submission" if args.execute else "preview_only"}
             results.append(entry)
+            if adapter is not None:
+                entry["policy_constraints"] = policy.bloqueos
+                entry["job_probe_truncated"] = details["trabajos_truncados"]
             _write_trial(path, record)
+            actions_label = ", ".join(f"{a['type']} x{a['quantity']}" for a in requested)
+            print(f"[{step + 1}/{args.steps}] year {pre['year']} tick {pre['tick']} | "
+                  f"{actions_label} | stock {entry['before_inventory']}", flush=True)
             if args.execute:
                 if unsupported:
                     entry["status"] = "blocked_unsupported_action"
+                    record["stop_reason"] = entry["status"]
                     _write_trial(path, record)
                     break
                 entry["status"] = "submitting_unconfirmed"
@@ -477,7 +513,10 @@ def run(args):
                                                          site_actions=site_actions)
                 entry["status"] = "submitted_not_verified_completed"
                 _write_trial(path, record)
+                if adapter is not None:
+                    adapter.registrar(entry["submissions"], features["time"]["day"])
                 if args.advance_ticks:
+                    print(f"  Advancing {args.advance_ticks} ticks", flush=True)
                     entry["status"] = "advancing_unconfirmed"
                     _write_trial(path, record)
                     entry["advance"] = cli.advance(args.expected_save, args.advance_ticks, args.wall_timeout)
@@ -506,6 +545,9 @@ def run(args):
                     raise RuntimeError("Game clock did not advance exactly requested ticks")
                 next_features = (extended_observation(after, cli.facilities(), baseline_clock)
                                  if args.policy == "ga" else next_portable)
+                if adapter is not None:
+                    next_features = adapter.observar(after, cli.ga_details())
+                    entry["next_ga_observation"] = next_features
                 callback = getattr(policy, "observe_transition", None)
                 if callable(callback):
                     callback(features, requested if len(requested) > 1 else requested[0],
@@ -514,6 +556,8 @@ def run(args):
                 entry["status"] = "observed_after_submission_not_verified_completed"
                 entry["verification_note"] = ("Paused and observed after bounded real-game advancement; "
                                               "workorder submission does not prove job completion")
+                print(f"  Paused after {entry['advanced_ticks']} ticks | "
+                      f"stock {entry['after_inventory']}", flush=True)
             _write_trial(path, record)
             if unsupported:
                 break
