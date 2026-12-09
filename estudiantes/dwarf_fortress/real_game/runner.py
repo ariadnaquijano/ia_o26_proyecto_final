@@ -410,8 +410,10 @@ def _write_trial(path, record):
 
 
 def run(args):
-    if args.steps < 1 or args.steps > 12:
-        raise ValueError("1..12 steps per supervised invocation")
+    max_steps = 168 if getattr(args, "overnight", False) else 12
+    if args.steps < 1 or args.steps > max_steps:
+        raise ValueError(f"1..{max_steps} steps per "
+                         f"{'overnight' if getattr(args, 'overnight', False) else 'supervised'} invocation")
     if args.steps > 1 and args.advance_ticks != POLICY_DAYS[args.policy] * TICKS_PER_DAY:
         raise ValueError("Multiple steps must preserve the policy native decision cadence")
     if args.execute and (not args.allow_mutation or not args.authorized_copy or not args.expected_save):
@@ -654,6 +656,8 @@ def main(argv=None):
     ap.add_argument("--ga-journal", help="Persistent ga_multi order journal")
     ap.add_argument("--verbose", "--demo", action="store_true",
                     help="Print live observations, DFHack commands and results")
+    ap.add_argument("--overnight", action="store_true",
+                    help="Allow up to 168 decisions in this continuous process")
     ap.add_argument("--steps", type=int, default=1)
     ap.add_argument("--advance-ticks", type=int, default=0)
     ap.add_argument("--wall-timeout", type=int, default=60)

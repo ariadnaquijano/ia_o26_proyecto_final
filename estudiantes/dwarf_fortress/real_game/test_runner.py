@@ -101,6 +101,31 @@ class SafetyTests(unittest.TestCase):
                 game.assert_not_called()
             self.assertEqual(log.read_text(encoding="utf-8"), '{"results":[]}')
 
+    def test_168_steps_require_overnight_flag(self):
+        from argparse import Namespace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as directory:
+            args = Namespace(steps=168, overnight=False, advance_ticks=2400, execute=False,
+                             allow_mutation=False, authorized_copy=False, expected_save=None,
+                             policy="ga_multi", allow_approximation=True,
+                             df_root="unused",
+                             out=str(Path(directory) / "trial.json"))
+            with self.assertRaisesRegex(ValueError, "1..12"):
+                run(args)
+
+            args.overnight = True
+            args.execute = True
+            args.allow_mutation = True
+            args.authorized_copy = True
+            args.expected_save = "test2"
+            with patch("real_game.runner.DFHack") as game:
+                with self.assertRaisesRegex(RuntimeError, "Fortress must be paused"):
+                    run(args)
+                game.assert_called_once()
+
     def test_mutation_requires_explicit_authorization(self):
         from argparse import Namespace
         args = Namespace(steps=1, advance_ticks=0, execute=True,
