@@ -241,13 +241,21 @@ cd ia_o26_proyecto_final/estudiantes/dwarf_fortress
 
 ### Ejecución mediante Docker
 
+Docker permite ejecutar las estrategias en el simulador y reproducir la evaluación comparativa sin instalar manualmente las dependencias de Python.
+
+La imagen utiliza Python 3.12.4 e instala las dependencias especificadas en `requirements.txt`. Durante su construcción se obtienen los pesos entrenados necesarios y se verifica su integridad mediante SHA-256.
+
+#### Ejecución de los agentes finales
+
+Desde `estudiantes/dwarf_fortress/`, ejecutar:
+
 ```bash
 docker compose up --build
 ```
 
-Corre los siete agentes finales en el simulador, bajo las condiciones de la evaluación comparativa (dificultad normal, sin enemigos, 168 días, cuatro escenarios), con 2 de sus 20 semillas: 56 episodios, en menos de un minuto. Cada agente usa la observación y el ritmo de decisión con que se evaluó. Muestra una tabla de días sobrevividos y guarda cada episodio en `datos/docker/finales.csv`.
+Por defecto, se ejecutan siete agentes en cuatro escenarios, utilizando dos semillas por escenario y un horizonte de 168 días, con dificultad normal y enemigos desactivados. Esto corresponde a un total de 56 episodios de simulación. Cada agente utiliza la observación y la frecuencia de decisión con las que fue evaluado.
 
-| Agente | Qué es |
+| Agente | Estrategia |
 |---|---|
 | `heuristica_v2c` | Heurística V2C con construcción de talleres, `v2c_capability_aware` (`real_game/v2c_calibration/capability_variant.py`) |
 | `policy_value` | Red Policy-Value (`strategies/policy_value/`) |
@@ -255,27 +263,74 @@ Corre los siete agentes finales en el simulador, bajo las condiciones de la eval
 | `rl_agente_c` | Q-learning, agente C (`rl/agente_c.py`) |
 | `ga_multi` | Algoritmo genético multiescenario (`ga/agente_ga_multi.py`) |
 | `mcts_puro` | MCTS puro, UCT con acceso al simulador (`strategies/mcts/`) |
-| `mcts_con_red` | MCTS guiado por la red policy-value, PUCT (`strategies/neural_mcts/`) |
+| `mcts_con_red` | MCTS guiado por la red Policy-Value, PUCT (`strategies/neural_mcts/`) |
 
-Otros modos:
+Al finalizar, se muestra una tabla con los días promedio de supervivencia por escenario y la cantidad de episodios que alcanzaron el horizonte.
 
-```bash
-# Los agentes finales con las 20 semillas (560 episodios), o solo algunos agentes
-docker compose run --rm app python main.py finales --semillas 20
-docker compose run --rm app python main.py finales --agentes ga_multi heuristica_v2c
+Los resultados individuales se guardan en:
 
-# Reproducir la evaluación comparativa de 720 episodios (9 políticas, en las
-# versiones congeladas en evaluacion_comparativa/registry.py), contrastar cada
-# episodio con el reportado y regenerar sus tablas y gráficas (unos 15 minutos)
-docker compose run --rm app python main.py comparativa
-
-# Cualquier otro script del proyecto, por ejemplo la evaluación del GA multiescenario
-docker compose run --rm app python ga/agente_ga_multi.py
+```text
+datos/docker/finales.csv
 ```
 
-Los resultados quedan en `datos/docker/`, que no se sube al repositorio. `compose.yaml` monta el repositorio completo en modo de solo lectura, porque el evaluador comparativo verifica con git que cada agente sea el mismo que se comparó; por eso hay que correrlo desde un clon.
+#### Personalización de la ejecución
 
-La imagen usa Python 3.12.4 y las versiones de PyTorch y NumPy registradas en la evaluación comparativa. El `Dockerfile` descarga los pesos de la red neuronal de la Release y verifica su SHA-256, y toma la red Policy-Value de `artifacts/policy_value/model.pt`: con Docker no hace falta el paso siguiente.
+Para consultar las opciones disponibles:
+
+```bash
+docker compose run --rm app python main.py --help
+```
+
+Para ejecutar los agentes con una sola semilla por escenario:
+
+```bash
+docker compose run --rm app python main.py finales --semillas 1
+```
+
+Para ejecutar únicamente el algoritmo genético multiescenario:
+
+```bash
+docker compose run --rm app python main.py finales --agentes ga_multi --semillas 2
+```
+
+Para consultar los identificadores de los agentes y los parámetros disponibles:
+
+```bash
+docker compose run --rm app python main.py finales --help
+```
+
+#### Reproducción de la evaluación comparativa
+
+Para reproducir los 720 episodios de la evaluación comparativa exploratoria:
+
+```bash
+docker compose run --rm app python main.py comparativa
+```
+
+Este modo utiliza las versiones congeladas de las políticas empleadas en la evaluación original, en lugar de sus versiones posteriores. El evaluador verifica su procedencia mediante los commits registrados.
+
+También es posible realizar una ejecución reducida para comprobar el funcionamiento del evaluador:
+
+```bash
+docker compose run --rm app python main.py comparativa --semillas 1
+```
+
+La evaluación completa comprende nueve políticas, cuatro escenarios y 20 semillas por escenario. La ejecución puede requerir un tiempo considerable, especialmente para las estrategias que realizan búsqueda en árboles.
+
+Los resultados se comparan con la evidencia experimental publicada y se almacenan en:
+
+```text
+datos/docker/comparativa/
+```
+
+#### Alcance de Docker
+
+La ejecución mediante Docker corresponde al simulador desarrollado en Python. No ejecuta directamente Dwarf Fortress ni DFHack.
+
+La integración con el videojuego real requiere una instalación independiente de Dwarf Fortress y DFHack.
+
+Los resultados generados se almacenan en `datos/docker/`, carpeta excluida del control de versiones mediante `.gitignore`.
+
 
 ### Obtener los modelos entrenados
 
