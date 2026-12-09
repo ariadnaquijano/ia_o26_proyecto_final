@@ -245,11 +245,12 @@ cd ia_o26_proyecto_final/estudiantes/dwarf_fortress
 docker compose up --build
 ```
 
-Corre los seis agentes finales en el simulador, bajo las condiciones de la evaluación comparativa (dificultad normal, sin enemigos, 168 días, cuatro escenarios), con 2 de sus 20 semillas: 48 episodios, en menos de un minuto. Muestra una tabla de días sobrevividos y guarda cada episodio en `datos/docker/finales.csv`.
+Corre los siete agentes finales en el simulador, bajo las condiciones de la evaluación comparativa (dificultad normal, sin enemigos, 168 días, cuatro escenarios), con 2 de sus 20 semillas: 56 episodios, en menos de un minuto. Cada agente usa la observación y el ritmo de decisión con que se evaluó. Muestra una tabla de días sobrevividos y guarda cada episodio en `datos/docker/finales.csv`.
 
 | Agente | Qué es |
 |---|---|
-| `heuristica_v2c` | Heurística V2C definitiva (`strategies/heuristic/final_v2c.py`) |
+| `heuristica_v2c` | Heurística V2C con construcción de talleres, `v2c_capability_aware` (`real_game/v2c_calibration/capability_variant.py`) |
+| `policy_value` | Red Policy-Value (`strategies/policy_value/`) |
 | `red_neuronal_v3` | Red neuronal v3 con control de órdenes (`strategies/neural_network/`) |
 | `rl_agente_c` | Q-learning, agente C (`rl/agente_c.py`) |
 | `ga_multi` | Algoritmo genético multiescenario (`ga/agente_ga_multi.py`) |
@@ -259,7 +260,7 @@ Corre los seis agentes finales en el simulador, bajo las condiciones de la evalu
 Otros modos:
 
 ```bash
-# Los agentes finales con las 20 semillas (480 episodios), o solo algunos agentes
+# Los agentes finales con las 20 semillas (560 episodios), o solo algunos agentes
 docker compose run --rm app python main.py finales --semillas 20
 docker compose run --rm app python main.py finales --agentes ga_multi heuristica_v2c
 

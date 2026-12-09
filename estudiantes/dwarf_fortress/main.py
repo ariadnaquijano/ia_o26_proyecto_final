@@ -1,13 +1,13 @@
 """Corre los agentes del proyecto en el simulador. Es el punto de entrada de Docker.
 
-    python main.py finales       los seis agentes finales (lo que hace `docker compose up`)
+    python main.py finales       los siete agentes finales (lo que hace `docker compose up`)
     python main.py comparativa   reproduce la evaluación comparativa de 720 episodios
 
 Condiciones de los dos modos: las de la evaluación comparativa de Ariadna
 (evaluacion_comparativa/evidence/exploratory_168_v2): dificultad normal, sin
 enemigos, inicio fijo, 168 días, cuatro escenarios y sus 20 semillas.
 
-Los agentes finales son la última versión de cada línea del equipo; la
+Los agentes finales son la versión elegida de cada línea del equipo; la
 comparativa usa las versiones congeladas en evaluacion_comparativa/registry.py,
 que el evaluador verifica contra su commit fuente con git.
 
@@ -51,8 +51,15 @@ SIMULACIONES, PROFUNDIDAD = 96, 12   # búsqueda de los MCTS, como en la compara
 # ----------------------------------------------------------------------------
 
 def _heuristica(env):
-    from strategies.heuristic.final_v2c import FinalHeuristicV2C
-    return FinalHeuristicV2C()
+    # `v2c_capability_aware`: V2C final más la construcción de talleres, con las
+    # capacidades completas del simulador (real_game/v2c_calibration).
+    from real_game.v2c_calibration.capability_variant import CapabilityAwareHybrid
+    return CapabilityAwareHybrid("simulator_complete")
+
+
+def _policy_value(env):
+    from strategies.policy_value.policy import PolicyValuePolicy
+    return PolicyValuePolicy(ARTEFACTOS / "policy_value/model.pt")
 
 
 def _red(env):
@@ -86,10 +93,12 @@ def _mcts_red(env):
 
 # nombre: (descripción, observación, decide cada X días, constructor)
 # "completa" = SurvivalSimulator; "portable" = solo lo que también da DFHack.
+# Mismas observaciones y ritmos con los que cada uno se evaluó.
 FINALES = {
     "mcts_puro": ("MCTS puro (UCT, oráculo)", "portable", 7, _mcts),
     "mcts_con_red": ("MCTS guiado por la red policy-value (PUCT, oráculo)", "portable", 7, _mcts_red),
-    "heuristica_v2c": ("Heurística V2C definitiva", "completa", 1, _heuristica),
+    "heuristica_v2c": ("Heurística V2C con talleres (v2c_capability_aware)", "completa", 1, _heuristica),
+    "policy_value": ("Red policy-value", "portable", 7, _policy_value),
     "red_neuronal_v3": ("Red neuronal v3 con control de órdenes", "portable", 1, _red),
     "rl_agente_c": ("Q-learning, agente C", "completa", 2, _rl),
     "ga_multi": ("Algoritmo genético multiescenario", "completa", 2, _ga),
@@ -113,7 +122,8 @@ def _episodio(tarea):
     sim = env if observacion == "completa" else env.sim
     agente = crear(env)
     if hasattr(agente, "reset"):
-        agente.reset(obs, cfg)
+        # La heurística lee su configuración como diccionario, como en su evaluación.
+        agente.reset(obs, cfg.as_dict() if nombre == "heuristica_v2c" else cfg)
     inicio = time.perf_counter()
     fin = False
     while not fin:
@@ -280,7 +290,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="modo")
-    f = sub.add_parser("finales", help="los seis agentes finales (por omisión)")
+    f = sub.add_parser("finales", help="los siete agentes finales (por omisión)")
     f.add_argument("--semillas", type=int, default=2, choices=range(1, 21), metavar="1-20",
                    help="cuántas de las 20 semillas de la comparativa (2 por omisión)")
     f.add_argument("--agentes", nargs="+", choices=list(FINALES))
