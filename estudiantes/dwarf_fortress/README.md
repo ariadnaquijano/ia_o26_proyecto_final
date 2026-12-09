@@ -348,7 +348,16 @@ curl -fL https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/downlo
 
 Los archivos también pueden descargarse directamente desde la [Release de la red neuronal V3](https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/tag/neural-network-v3).
 
-<!-- PENDIENTE: incorporar la descarga de los modelos Policy-Value y Neural MCTS. -->
+### Alondra Policy-Value and Neural MCTS models
+
+Trained weights are distributed outside Git in the [alondra-models-v1 Release](https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/tag/alondra-models-v1). Download `alondra-policy-value-model.pt` and verify SHA-256 `f5869834839fbf32a3794fa4f2d480b77ad61806391dc927848e7a36452c4fd5`. Standalone Policy-Value and Neural-guided MCTS use this same selected checkpoint. Other research checkpoints and their purpose are listed in the release manifest. Docker downloads and verifies the selected file. See [artifacts/README.md](artifacts/README.md) for local setup.
+
+~~~powershell
+$env:ARTEFACTOS = Join-Path $PWD 'artifacts'
+New-Item -ItemType Directory -Force (Join-Path $env:ARTEFACTOS 'policy_value') | Out-Null
+Invoke-WebRequest 'https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/download/alondra-models-v1/alondra-policy-value-model.pt' -OutFile (Join-Path $env:ARTEFACTOS 'policy_value/model.pt')
+(Get-FileHash (Join-Path $env:ARTEFACTOS 'policy_value/model.pt') -Algorithm SHA256).Hash
+~~~
 
 ### Ejecución del simulador
 
@@ -378,7 +387,7 @@ Para reproducir la evaluación comparativa, consultar las [instrucciones del eva
 
 ### Ejecución en Dwarf Fortress
 
-<!-- PENDIENTE: incorporar los requisitos de instalación, configuración de DFHack y comandos definitivos de ejecución proporcionados por Alondra. -->
+See the [Dwarf Fortress and DFHack integration](real_game/README.md) for GA Multi, demo output, and continuous-run commands.
 
 ## Estructura del repositorio
 

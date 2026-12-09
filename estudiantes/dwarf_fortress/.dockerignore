@@ -7,3 +7,9 @@ __pycache__/
 rl/runs/
 ga/runs/
 real_game/results/
+
+# Model checkpoints are fetched and SHA-256 verified from GitHub Releases.
+artifacts/policy_value/model.pt
+artifacts/policy_value/smoke.pt
+artifacts/neural_mcts/improved.pt
+artifacts/neural_mcts/improved_v2.pt
