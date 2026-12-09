@@ -1,12 +1,11 @@
-# `docker compose up --build` levanta tu proyecto. Agrega servicios si hacen falta.
+# `docker compose up --build` corre los seis agentes finales en el simulador.
+# Otros modos: `docker compose run --rm app python main.py --help`.
 services:
   app:
     build: .
-    ports:
-      - "8000:8000"
-    env_file:
-      - path: .env
-        required: false
     volumes:
-      - ./datos:/app/datos
-      - ./modelos:/app/modelos
+      # El repositorio completo, de solo lectura: el evaluador comparativo usa
+      # git para verificar que cada agente sea el mismo que se comparó.
+      - ../..:/repo:ro
+      # Resultados fuera del repositorio; datos/ ya está en .gitignore.
+      - ./datos/docker:/resultados

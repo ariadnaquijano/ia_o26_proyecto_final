@@ -3,3 +3,7 @@ datos/
 modelos/
 .git
 __pycache__/
+# Resultados y artefactos de entrenamiento locales (ignorados por git).
+rl/runs/
+ga/runs/
+real_game/results/

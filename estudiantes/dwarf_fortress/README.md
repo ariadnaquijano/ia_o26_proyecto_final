@@ -46,8 +46,43 @@ Se comparará el desempeño de las estrategias bajo condiciones iniciales compar
 
 ## Cómo correrlo
 
-El proyecto se encuentra en etapa de desarrollo.
+Con Docker, desde esta carpeta (`estudiantes/dwarf_fortress/`) de un clon del repositorio:
 
-Actualmente se están realizando pruebas de comunicación entre Python y DFHack, lectura del estado de la fortaleza y validación de las mecánicas de producción.
+```bash
+docker compose up --build
+```
 
-Las instrucciones definitivas de instalación, ejecución y reproducción de los experimentos se incorporarán conforme avance el desarrollo.
+Corre los seis agentes finales en el simulador, bajo las condiciones de la evaluación comparativa (dificultad normal, sin enemigos, 168 días, cuatro escenarios), con 2 de sus 20 semillas: 48 episodios. Muestra una tabla de días sobrevividos y guarda cada episodio en `datos/docker/finales.csv`.
+
+| Agente | Qué es |
+|---|---|
+| `heuristica_v2c` | Heurística V2C definitiva (`strategies/heuristic/final_v2c.py`) |
+| `red_neuronal_v3` | Red neuronal v3 con control de órdenes (`strategies/neural_network/`) |
+| `rl_agente_c` | Q-learning, agente C (`rl/agente_c.py`) |
+| `ga_multi` | Algoritmo genético multiescenario (`ga/agente_ga_multi.py`) |
+| `mcts_puro` | MCTS puro, UCT con acceso al simulador (`strategies/mcts/`) |
+| `mcts_con_red` | MCTS guiado por la red policy-value, PUCT (`strategies/neural_mcts/`) |
+
+Otros modos:
+
+```bash
+# Los agentes finales con las 20 semillas (480 episodios), o solo algunos agentes
+docker compose run --rm app python main.py finales --semillas 20
+docker compose run --rm app python main.py finales --agentes ga_multi heuristica_v2c
+
+# Reproducir la evaluación comparativa de 720 episodios (9 políticas, en las
+# versiones congeladas en evaluacion_comparativa/registry.py) y contrastar cada
+# episodio con el reportado en evaluacion_comparativa/evidence/exploratory_168_v2
+docker compose run --rm app python main.py comparativa
+
+# Cualquier otro script del proyecto, por ejemplo la evaluación del GA multiescenario
+docker compose run --rm app python ga/agente_ga_multi.py
+```
+
+Los resultados quedan en `datos/docker/`, que no se sube al repositorio.
+
+**Modelos.** La red de la heurística neuronal no está en el repositorio: el `Dockerfile` la descarga de la [Release `neural-network-v3`](https://github.com/ariadnaquijano/ia_o26_proyecto_final/releases/tag/neural-network-v3) (`mlp_v3_relative.pt` y `normalization_v3_relative.json`) y verifica su SHA-256. La red policy-value viene en `artifacts/policy_value/model.pt`.
+
+**Sin Docker.** Python 3.12 y `pip install -r requirements.txt`; después, desde esta carpeta, `ARTEFACTOS=<carpeta con los modelos> RESULTADOS=<carpeta de salida> python main.py finales`, con los modelos en `<carpeta>/modelos/neural_network/` y `<carpeta>/policy_value/`, fuera del repositorio.
+
+**Juego real.** Lo que corre contra Dwarf Fortress con DFHack (`real_game/`) necesita Windows con el juego instalado y no está en la imagen; ver `real_game/README.md`.
