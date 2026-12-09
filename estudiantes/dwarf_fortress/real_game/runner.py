@@ -203,7 +203,7 @@ class DFHack:
                      "-File", str(script), "-Ticks", str(chunk),
                      "-WallTimeoutSeconds", str(wall_seconds),
                      "-DfRoot", str(self.root), "-ExpectedSave", expected_save],
-                    capture_output=True, text=True, timeout=wall_seconds + 40,
+                    cwd=self.root, capture_output=True, text=True, timeout=wall_seconds + 40,
                     encoding="utf-8", errors="replace")
                 if p.returncode:
                     raise RuntimeError("Bounded advancement failed: " + (p.stdout + p.stderr)[-800:])
@@ -427,9 +427,11 @@ def run(args):
         if adapter_path.exists() or adapter_path.with_suffix(".json.tmp").exists():
             raise FileExistsError("Use a new adapter journal path: " + str(adapter_path))
         adapter = AdaptadorReal(adapter_path, solo_lectura=not args.execute)
-        policy = AgenteGAReal(
-            lambda kind, qty: kind in IMPLEMENTED or
-            (site_actions is not None and site_actions.supported(kind, qty)))
+        def supports_action(kind, qty):
+            return kind in IMPLEMENTED or (
+                site_actions is not None and site_actions.supported(kind, qty))
+
+        policy = AgenteGAReal(soporta=supports_action if args.execute else None)
         features = adapter.observar(snapshot, cli.ga_details())
         model_type = "multiscenario_evolved_genome_real_adapter"
     else:
@@ -496,7 +498,7 @@ def run(args):
             results.append(entry)
             if adapter is not None:
                 entry["policy_constraints"] = policy.bloqueos
-                entry["job_probe_truncated"] = details["trabajos_truncados"]
+                entry["before_ga_details"] = details
             _write_trial(path, record)
             actions_label = ", ".join(f"{a['type']} x{a['quantity']}" for a in requested)
             print(f"[{step + 1}/{args.steps}] year {pre['year']} tick {pre['tick']} | "
@@ -546,7 +548,9 @@ def run(args):
                 next_features = (extended_observation(after, cli.facilities(), baseline_clock)
                                  if args.policy == "ga" else next_portable)
                 if adapter is not None:
-                    next_features = adapter.observar(after, cli.ga_details())
+                    after_details = cli.ga_details()
+                    next_features = adapter.observar(after, after_details)
+                    entry["after_ga_details"] = after_details
                     entry["next_ga_observation"] = next_features
                 callback = getattr(policy, "observe_transition", None)
                 if callable(callback):

@@ -40,21 +40,24 @@ Donde ya hay talleres decide lo mismo que `AgenteGAMulti`: mismos días en 96 ep
 
 Con las 60 bebidas de la captura real y dificultad normal, la regla es margen de seguridad. Con menos, es indispensable.
 
-## Conectarlo al runner del PR #14
+## Runner integrado en la rama de Silvia
 
-`runner_pr14.patch` agrega la política `ga_multi` (decide cada 2 días) a `real_game/runner.py`. Se hizo sobre el commit `babf33f`, y las 17 pruebas del runner siguen pasando. La rama necesita además `ga/agente_ga_multi.py` y `ga/real/`, que salen de `main`. Desde la raíz del repositorio:
-
-```bash
-git apply estudiantes/dwarf_fortress/ga/real/runner_pr14.patch
-```
+`real_game/runner.py` ya incluye `ga_multi` en la rama `codex/silvia-real-genetic`.
+`runner_pr14.patch` se conserva como referencia del PR #14. El procedimiento
+vigente está en [SILVIA_RUN.md](../../real_game/SILVIA_RUN.md).
 
 Vista previa, que no cambia nada en el juego (PowerShell, desde `estudiantes/dwarf_fortress`):
 
 ```powershell
-py -3.13 -m real_game.runner --policy ga_multi --allow-approximation --out real_game/results/ga_multi_preview.json
+python -u -m real_game.runner --policy ga_multi --allow-approximation --out real_game/results/ga_multi_preview.json
 ```
 
-**La vista previa es el primer paso obligado:** confirma si `LUA_EXTRA` funciona. Hay que comparar lo que reporta (`observation`) con lo que se ve en el juego. Para ejecutar, siempre en una copia desechable y con supervisión, se usan las mismas opciones que con `ga` más `--ga-journal <archivo>.json`, y `--advance-ticks 2400` para avanzar 2 días. El diario guarda el día 0 y las órdenes abiertas, así que hace falta uno nuevo cada vez que se restaure la partida.
+La vista previa permite comparar `observation` y `before_ga_details` con
+el juego y muestra las acciones propuestas aunque falte un plan de sitio.
+Para ejecutar en una copia desechable, usa `--advance-ticks 2400` para
+avanzar dos días por decisión. El runner deriva el diario
+`<nombre_del_informe>.adapter.json` de `--out` y lo actualiza durante el
+ensayo. Usa un nombre de informe nuevo al restaurar la partida.
 
 Si el envío de una ráfaga falla a la mitad, el diario no registra esa ráfaga. Hay que revisar el juego antes de seguir, como ya pide `HERMY_RUN.md`.
 

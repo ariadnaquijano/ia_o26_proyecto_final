@@ -148,6 +148,8 @@ class SafetyTests(unittest.TestCase):
             self.assertEqual(result["model_type"], "multiscenario_evolved_genome_real_adapter")
             self.assertTrue(result["observation"]["real"]["completo"])
             self.assertTrue(result["policy_constraints"])
+            self.assertIn("BUILD_STILL", result["unsupported"])
+            self.assertEqual(result["before_ga_details"]["adultos"], 7)
             self.assertFalse(out.with_suffix(".adapter.json").exists())
             client.submit_batch.assert_not_called()
 
