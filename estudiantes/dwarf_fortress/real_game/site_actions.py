@@ -106,10 +106,10 @@ class SiteActions:
                     ["getplants", "-t", "-a", "-n", str(qty)])
             preview = cli.call(*args, "--dry-run")
             cli.require_paused_copy(expected_save)
-            cli.call(*args)
+            output = cli.call(*args)
             return {"requested": action, "accepted": True, "submitted": True, "completed": False,
                     "execution": "getplants_designation", "semantics": "per_species_limit_not_job_count",
-                    "preview": preview[-500:]}
+                    "preview": preview[-500:], "command_output": output[-500:]}
         recipe = self.actions[kind]
         start = self.ledger["next_cursor"].get(kind, 0)
         positions = recipe["positions"][start:start + qty]
