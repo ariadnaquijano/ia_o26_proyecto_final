@@ -1,5 +1,4 @@
-
-estado = "propuesta"
+estado = "entrega"
 
 titulo = "Dwarf Fortress: gestión inteligente de inventarios e inversión"
 
@@ -7,4 +6,4 @@ tema = "Desarrollo y evaluación de un agente de IA para la gestión de inventar
 
 equipo = ["ariadnaquijano", "alo54", "benbenutoravioli"]
 
-demo = ""
+demo = "https://youtu.be/E4iwAs2S2i0"
