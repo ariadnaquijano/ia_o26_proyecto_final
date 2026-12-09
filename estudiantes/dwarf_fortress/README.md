@@ -1,5 +1,5 @@
 # Dwarf Fortress: gestión inteligente de inventarios e inversión
-
+****
 ## Integrantes
 
 - Ariadna Quijano — [@ariadnaquijano](https://github.com/ariadnaquijano)
@@ -113,9 +113,6 @@ Las variantes de búsqueda utilizan información interna del simulador durante s
 - [Policy-Value](strategies/policy_value/)
 - [MCTS guiado por red neuronal](strategies/neural_mcts/)
 
-### Modelos de lenguaje (LLM)
-
-<!-- PENDIENTE: incorporar la descripción de Alondra sobre el enfoque LLM, su implementación, resultados y motivos para continuar o descartar esta línea. -->
 
 ### Aprendizaje por refuerzo
 
